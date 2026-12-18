@@ -42,3 +42,6 @@ Thumbs.db
 
 # === Database (ignore local sqlite) ===
 db.sqlite3
+# Local vector storage and service credentials
+/chroma_db/
+service-account*.json

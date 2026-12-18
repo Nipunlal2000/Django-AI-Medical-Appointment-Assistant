@@ -1,20 +1,13 @@
 from django.urls import path
-from . views import *
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from . import views
+
 urlpatterns = [
-
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    path('books/',BookAPIView.as_view()),
-    
-    path('doctors/',DoctorAPIView.as_view()),
-    
-    path('availability/',DoctorAvailabilityAPIView.as_view()),
-    
-    path('availability-slots/',AvailabilitySlotAPIView.as_view()),
-    
-    path('patients/',PatientAPIView.as_view()),
-        
-    path('book-appointments/',BookAppointmentAPIView.as_view()),
-
+    path('doctors/', views.DoctorAPIView.as_view()),
+    path('availability/', views.DoctorAvailabilityAPIView.as_view()),
+    path('availability-slots/', views.AvailabilitySlotAPIView.as_view()),
+    path('patients/', views.PatientAPIView.as_view()),
+    path('book-appointments/', views.BookAppointmentAPIView.as_view()),
 ]

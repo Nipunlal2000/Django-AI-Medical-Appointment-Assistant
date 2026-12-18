@@ -14,10 +14,8 @@ from datetime import datetime, timedelta
 mcp = FastMCP("Medical Semantic Core Engine")
 
 ai_client = genai.Client(api_key=settings.config('GEMINI_API_KEY'))
-for model in ai_client.models.list():
-    print(model.name)
 
-chroma_client = chromadb.PersistentClient(path="./chroma_db")
+chroma_client = chromadb.PersistentClient(path=settings.CHROMA_DB_PATH)
 
 # Long term memory collection
 doctor_collection = chroma_client.get_or_create_collection(name="doctor_specialties")
@@ -419,7 +417,7 @@ async def recall_memory(
 
 # --- SEMANTIC VECTOR SEARCH ---
 
-@mcp.tool()
+# MCP exposure disabled pending safety and patient ownership checks.
 @tool_error_handler
 async def semantic_search_doctors(
     user_symptom_prompt: str
@@ -633,7 +631,7 @@ async def get_available_slots(
         await conn.close()
 
 
-@mcp.tool()
+# MCP exposure disabled pending safety and patient ownership checks.
 @tool_error_handler
 async def search_patients(
     patient_name: str
@@ -675,7 +673,7 @@ async def search_patients(
         await conn.close()
 
 
-@mcp.tool()
+# MCP exposure disabled pending safety and patient ownership checks.
 @tool_error_handler
 async def get_patient(patient_id: int) -> str:
     """
@@ -705,7 +703,7 @@ async def get_patient(patient_id: int) -> str:
     finally:
         await conn.close()
 
-@mcp.tool()
+# MCP exposure disabled pending safety and patient ownership checks.
 @tool_error_handler
 async def book_appointment(
     patient_id: int,
