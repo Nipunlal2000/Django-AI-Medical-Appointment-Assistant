@@ -9,7 +9,7 @@ redis==7.1.0
 celery==5.7.0
 
 # Existing chatbot and MCP server, pending later migration
-asyncpg==0.31.0
+httpx==0.29.0
 fastmcp==3.3.1
 google-genai==2.6.0
 chromadb==1.5.9

@@ -30,7 +30,7 @@ def tool_error_handler(func):
 
         except Exception:
 
-            logger.exception(f"MCP Tool Failed: {func.__name__}")
+            logger.error("MCP tool failed: %s", func.__name__)
 
             return error_response("Internal server error.")
 

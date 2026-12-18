@@ -190,9 +190,6 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": False,
 }
 
-GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
-
-CHROMA_DB_PATH = config('CHROMA_DB_PATH', default='./chroma_db')
-MAX_TOOL_CALLS = config('MAX_TOOL_CALLS', default=5, cast=int)
+INTERNAL_API_TOKEN = config('INTERNAL_API_TOKEN', default='').strip()
 MAX_MESSAGE_LENGTH = config('MAX_MESSAGE_LENGTH', default=2000, cast=int)
 AI_REQUEST_TIMEOUT = config('AI_REQUEST_TIMEOUT', default=30, cast=int)
