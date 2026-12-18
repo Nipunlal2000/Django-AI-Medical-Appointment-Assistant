@@ -2,8 +2,8 @@
 
 import argparse
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
-from functools import cache
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
@@ -12,27 +12,7 @@ from fastmcp.server.auth import StaticTokenVerifier
 from . import config
 from .clients.django_client import fetch_directory
 from .mcp_utils import error_response, success_response, tool_error_handler
-
-
-@cache
-def gemini():
-    from google import genai
-
-    if not config.GEMINI_API_KEY:
-        raise ValueError("Gemini is unavailable")
-    return genai.Client(api_key=config.GEMINI_API_KEY)
-
-
-@cache
-def chroma():
-    import chromadb
-
-    return chromadb.PersistentClient(path=str(config.CHROMA_DB_PATH))
-
-
-@cache
-def collection(name):
-    return chroma().get_or_create_collection(name=name)
+from .retrieval import vector_store
 
 
 def resolve_date_query(date_query: str | None):
@@ -83,33 +63,14 @@ async def directory():
 async def build_semantic_index() -> str:
     """Index synthetic doctor profiles from the Django directory."""
     rows = await directory()
-    if not rows:
-        return "No records found in Django database to seed vectors."
-
-    for row in rows:
-        doc_id = str(row["id"])
-        text_context = f"Doctor {row['name']} is a specialist in {row['speciality']} located at {row['location']}."
-
-        embedding_response = gemini().models.embed_content(
-            model="models/gemini-embedding-2",
-            contents=text_context
-        )
-        vector = embedding_response.embeddings[0].values
-
-        collection("doctor_specialties").upsert(
-            ids=[doc_id],
-            embeddings=[vector],
-            documents=[text_context],
-            metadatas=[{
-                "id": row["id"],
-                "name": row["name"],
-                "speciality": row["speciality"],
-                "location": row["location"],
-                "is_available": row["is_available"]
-            }]
-
-        )
-    return f"Successfully vectorized and indexed {len(rows)} doctors into ChromaDB."
+    documents = [
+        f"Doctor {row['name']} is a specialist in {row['speciality']} located at {row['location']}."
+        for row in rows
+    ]
+    count = await asyncio.to_thread(
+        vector_store.refresh, "doctors", [str(row["id"]) for row in rows], documents, rows
+    )
+    return success_response({"count": count}, "Doctor index refreshed.")
 
 
 @tool_error_handler
@@ -135,179 +96,46 @@ async def build_intent_index() -> str:
         ("general_conversation", "How are you")
     ]
 
-    for idx, (intent, text) in enumerate(INTENTS):
-
-        embedding_response = gemini().models.embed_content(
-            model="models/gemini-embedding-2",
-            contents=text
-        )
-
-        vector = embedding_response.embeddings[0].values
-
-        collection("intent_collection").upsert(
-            ids=[str(idx)],
-            embeddings=[vector],
-            documents=[text],
-            metadatas=[{
-                "intent": intent
-            }]
-        )
-
-    return success_response(
-        message="Intent index built successfully."
+    count = await asyncio.to_thread(
+        vector_store.refresh, "intents",
+        [str(idx) for idx in range(len(INTENTS))],
+        [text for _, text in INTENTS],
+        [{"intent": intent} for intent, _ in INTENTS],
     )
+    return success_response({"count": count}, "Intent index refreshed.")
 
-
-# --- MEMORY MANAGEMENT ---
 
 @tool_error_handler
-async def save_memory(
-    memory_text: str
-) -> str:
-    """
-    Stores important conversation facts.
-    """
+async def save_memory(memory_text: str) -> str:
+    """Store a synthetic preference in the local demo collection."""
+    await asyncio.to_thread(vector_store.save_memory, memory_text)
+    return success_response(message="Memory saved.")
 
-    try:
-
-        embedding_response = gemini().models.embed_content(
-            model="models/gemini-embedding-2",
-            contents=memory_text
-        )
-
-        vector = embedding_response.embeddings[0].values
-
-        memory_id = str(
-            int(datetime.now().timestamp() * 1000)
-        )
-
-        collection("conversation_memory").upsert(
-            ids=[memory_id],
-            embeddings=[vector],
-            documents=[memory_text]
-        )
-
-        return success_response(
-            message="Memory saved."
-        )
-
-    except Exception:
-        return error_response("Memory service unavailable.")
-
-# --- MEMORY RETRIEVAL ---
 
 @tool_error_handler
-async def recall_memory(
-    query: str
-) -> str:
-    """
-    Retrieves relevant memories.
-    """
-
-    try:
-
-        embedding_response = gemini().models.embed_content(
-            model="models/gemini-embedding-2",
-            contents=query
-        )
-
-        query_vector = embedding_response.embeddings[0].values
-
-        results = collection("conversation_memory").query(
-            query_embeddings=[query_vector],
-            n_results=5
-        )
-
-        docs = results.get(
-            "documents",
-            [[]]
-        )[0]
-
-        return success_response(
-            docs
-        )
-
-    except Exception:
-        return error_response("Memory service unavailable.")
+async def recall_memory(query: str) -> str:
+    """Look up synthetic memories using the local embedding model."""
+    docs = await asyncio.to_thread(vector_store.nearest, "memory", query, "documents")
+    return success_response(docs)
 
 
-# --- SEMANTIC VECTOR SEARCH ---
-
-# MCP exposure disabled pending safety and patient ownership checks.
+# Deliberately unregistered until the medical safety phase.
 @tool_error_handler
-async def semantic_search_doctors(
-    user_symptom_prompt: str
-) -> str:
-    """
-    Performs semantic similarity search against ChromaDB
-    to find doctors relevant to a patient's symptoms.
-    """
-
-    try:
-        embedding_response = gemini().models.embed_content(
-            model="models/gemini-embedding-2",
-            contents=user_symptom_prompt
-        )
-
-        query_vector = embedding_response.embeddings[0].values
-
-        results = collection("doctor_specialties").query(
-            query_embeddings=[query_vector],
-            n_results=5,
-            include=["metadatas", "distances"]
-        )
-
-        if (
-            not results
-            or not results.get("metadatas")
-            or not results["metadatas"][0]
-        ):
-            return error_response(
-                "No matching doctors found."
-            )
-
-        matches = []
-
-        metadatas = results["metadatas"][0]
-        distances = results["distances"][0]
-        best_speciality = metadatas[0]["speciality"]
-
-        # print(
-        #     f"[Semantic Match] "
-        #     f"{user_symptom_prompt} "
-        #     f"â†’ {best_speciality}"
-        # )
-
-        available_doctors = (
-            await get_available_doctors_by_speciality(
-                best_speciality
-            )
-        )
-
-        if not available_doctors:
-
-            return error_response(
-                f"No available {best_speciality} doctors found."
-            )
-
-        return success_response(
-            data={
-                "speciality": best_speciality,
-                "doctors": available_doctors
-            },
-            message=(
-                f"Found "
-                f"{len(available_doctors)} "
-                f"available "
-                f"{best_speciality} doctor(s)."
-            )
-        )
-
-    except Exception:
-
-        return error_response(
-            "Semantic search failed."
-        )
+async def semantic_search_doctors(user_symptom_prompt: str) -> str:
+    """Resolve a candidate speciality locally, then verify availability in Django."""
+    matches = await asyncio.to_thread(
+        vector_store.nearest, "doctors", user_symptom_prompt, "metadatas", 1
+    )
+    if not matches:
+        return error_response("No matching doctors found.")
+    speciality = matches[0]["speciality"]
+    doctors = await get_available_doctors_by_speciality(speciality)
+    if not doctors:
+        return error_response(f"No available {speciality} doctors found.")
+    return success_response(
+        {"speciality": speciality, "doctors": doctors},
+        f"Found {len(doctors)} available {speciality} doctor(s).",
+    )
 
 
 @tool_error_handler
@@ -351,12 +179,12 @@ async def get_available_slots(doctor_id: int, date_query: str | None = None) -> 
     )
 
 
-async def auto_seed_if_empty():
-    """Explicit regression setup only. Normal startup never contacts Gemini."""
-    if not collection("doctor_specialties").count():
-        print(await build_semantic_index())
-    if not collection("intent_collection").count():
-        print(await build_intent_index())
+async def reindex():
+    for build in (build_semantic_index, build_intent_index):
+        result = json.loads(await build())
+        if not result["success"]:
+            raise SystemExit(f"{build.__name__} failed. Check Django, the model cache and Chroma.")
+        print(result["message"], result["data"]["count"])
 
 
 def create_server():
@@ -370,11 +198,14 @@ def create_server():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", action="store_true", help="Seed empty legacy vector collections")
+    parser.add_argument("--seed", action="store_true", help="Refresh local vectors before serving")
+    parser.add_argument("--reindex", action="store_true", help="Refresh local vectors and exit")
     args = parser.parse_args()
     server = create_server()
-    if args.seed:
-        asyncio.run(auto_seed_if_empty())
+    if args.seed or args.reindex:
+        asyncio.run(reindex())
+    if args.reindex:
+        return
     endpoint = urlsplit(config.MCP_SERVER_URL)
     server.run(transport="sse", host=endpoint.hostname, port=endpoint.port, path=endpoint.path)
 

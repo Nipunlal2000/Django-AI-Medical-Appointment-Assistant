@@ -1,6 +1,6 @@
 # 🏥 AI-Powered Medical Appointment Assistant
 
-## Phase 1 local backend
+## Local Django backend
 
 The active Django project lives in **config**. The original chatbot overview below describes the earlier prototype. Patient search and booking through MCP remain disabled. Use the Django APIs for synthetic data. See [the refactoring plan](REFACTORING_PLAN.md) for the remaining phases.
 
@@ -35,6 +35,38 @@ POST email and password to **/api/token/** and send the access token as a Bearer
 Schedules must comprise whole slots. An optional preferred doctor grants no access. The authenticated patient identity determines ownership. The chatbot app reserves the conversation boundary for later phases.
 
 ---
+
+## Phase 3 sidecar
+
+Run the commands below in three PowerShell terminals from the project root after the setup above. Configure a unique nonempty INTERNAL_API_TOKEN in the local .env. Django, FastMCP and the CLI share this local service credential. Keep it out of code and chat messages.
+
+~~~powershell
+.\medenv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+.\medenv\Scripts\python.exe -m ai_sidecar.server
+.\medenv\Scripts\python.exe -m ai_sidecar.assistant
+~~~
+
+The CLI reads GROQ_API_KEY and GROQ_MODEL from .env. The default model is openai/gpt-oss-20b. Check [Groq free limits](https://console.groq.com/docs/rate-limits) and [tool support](https://console.groq.com/docs/tool-use/overview) before changing models. Use synthetic data only. Conversation text and directory tool results go to Groq. The server and indexing command work without a Groq key.
+
+MCP_SERVER_URL defaults to http://127.0.0.1:8001/mcp using the existing SSE transport. DJANGO_API_URL defaults to http://127.0.0.1:8000/api/. Both addresses must be local. The service token permits read-only directory access through internal/doctors/ and internal/availability-slots/. It grants no Django patient or booking access.
+
+Try “Find a dermatologist” followed by “Show tomorrow's slots” after seeding. Type “exit” to quit. The CLI exposes only doctor and slot lookup to the model. The existing vector and shared memory tools remain available to trusted local MCP clients for synthetic tests only. The MCP server uses local CPU embeddings for doctor profiles, sample intents and demo memory. Symptom-based search remains disabled for chat.
+
+### Local vectors
+
+With Django running, refresh the doctor and intent indexes after changing the directory or EMBEDDING_MODEL.
+
+~~~powershell
+.\medenv\Scripts\python.exe -m ai_sidecar.server --reindex
+~~~
+
+The first embedding run downloads the all-MiniLM-L6-v2 weights into the Hugging Face cache. After caching, set $env:HF_HUB_OFFLINE="1" in PowerShell for fully offline inference. Use --seed instead of --reindex to refresh and then serve. Model-specific Chroma collections keep previous vectors intact. Memory is stored separately and is never imported from an older model.
+
+For a regression run without a provider key, use the pytest command below. It exercises both local servers and a scripted Groq conversation against the isolated PostgreSQL test database.
+
+~~~powershell
+.\medenv\Scripts\python.exe -m pytest ai_sidecar/tests -q
+~~~
 
 ## Historical prototype
 

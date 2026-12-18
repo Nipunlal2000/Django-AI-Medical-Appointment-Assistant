@@ -18,7 +18,9 @@ def local_url(name, default):
 MCP_SERVER_URL = local_url("MCP_SERVER_URL", "http://127.0.0.1:8001/mcp")
 DJANGO_API_URL = local_url("DJANGO_API_URL", "http://127.0.0.1:8000/api/").rstrip("/") + "/"
 INTERNAL_API_TOKEN = config("INTERNAL_API_TOKEN", default="").strip()
-GEMINI_API_KEY = config("GEMINI_API_KEY", default="")
+GROQ_API_KEY = config("GROQ_API_KEY", default="").strip()
+GROQ_MODEL = config("GROQ_MODEL", default="").strip() or "openai/gpt-oss-20b"
+EMBEDDING_MODEL = config("EMBEDDING_MODEL", default="all-MiniLM-L6-v2").strip()
 CHROMA_DB_PATH = Path(__file__).resolve().parent.parent / config("CHROMA_DB_PATH", default="chroma_db")
 AI_REQUEST_TIMEOUT = config("AI_REQUEST_TIMEOUT", default=30, cast=int)
 MAX_TOOL_CALLS = config("MAX_TOOL_CALLS", default=5, cast=int)

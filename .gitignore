@@ -45,3 +45,7 @@ db.sqlite3
 # Local vector storage and service credentials
 /chroma_db/
 service-account*.json
+
+REFACTORING_PLAN.md
+readme.md
+/wiki/

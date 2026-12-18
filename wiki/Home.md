@@ -49,7 +49,8 @@ The **Django-AI-Medical-Appointment-Assistant** is an intelligent healthcare app
 
 - **Django Backend** - Traditional business logic and data management
 - **FastMCP Sidecar** - Tool execution layer for AI operations
-- **Google Gemini AI** - Intelligent agent for natural language understanding
+- **Groq** - Chat completions and directory tool selection
+- **Sentence Transformers** - Local MiniLM embeddings
 - **ChromaDB** - Vector database for semantic search
 - **PostgreSQL** - Relational data storage
 
@@ -86,11 +87,23 @@ Assistant: Remembers user preferences like favorite doctors and preferred appoin
 
 ```
 Django-AI-Medical-Appointment-Assistant/
-├── testproject/              # Django project settings
-├── testApp/                  # Django app with models
-├── mcp_server.py            # FastMCP server with tool definitions
-├── chatbot_agent.py         # Gemini agent orchestration
-├── chatbot_utils.py         # Helper utilities
+├── config/                  # Django settings and Celery
+├── accounts/                # Identity and roles
+├── doctors/                 # Directory and schedules
+├── patients/                # Patient profiles
+├── appointments/            # Django booking services
+├── chatbot/                 # Django conversation boundary
+├── common/                  # Shared Django utilities
+├── ai_sidecar/
+│   ├── server.py            # FastMCP SSE tools
+│   ├── assistant.py         # Groq chat CLI
+│   ├── config.py            # Local service settings
+│   ├── clients/             # Authenticated Django reads
+│   ├── llm/                 # Groq client
+│   ├── retrieval/           # Local embeddings and Chroma
+│   ├── chatbot_utils.py
+│   ├── mcp_utils.py
+│   └── tests/
 ├── manage.py                # Django management script
 ├── docker-compose.yaml      # Docker setup
 ├── requirements.txt         # Python dependencies

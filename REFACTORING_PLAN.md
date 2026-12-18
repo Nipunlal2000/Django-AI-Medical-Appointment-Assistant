@@ -61,7 +61,7 @@ SECRET_KEY=
 
 # New AI settings
 GROQ_API_KEY=
-GROQ_MODEL=
+GROQ_MODEL=openai/gpt-oss-20b
 DIALOGFLOW_PROJECT_ID=
 GOOGLE_APPLICATION_CREDENTIALS=
 MCP_SERVER_URL=http://127.0.0.1:8001/mcp
@@ -264,20 +264,20 @@ Add `__init__.py` to Python packages as appropriate. This is a target, not a man
 
 ### Phase 2 — Move existing AI code without redesigning it
 
-- [ ] Create ai_sidecar package and move the four existing AI files into it, initially retaining their logic.
-- [ ] Update imports, startup commands and environment configuration.
-- [ ] Separate tool registration from conversation handling where needed.
-- [ ] Verify authenticated Django communication and synthetic chatbot behavior.
+- [x] Create ai_sidecar package and move the four existing AI files into it, initially retaining their logic.
+- [x] Update imports, startup commands and environment configuration.
+- [x] Separate tool registration from conversation handling where needed.
+- [x] Verify authenticated Django communication and synthetic chatbot behavior.
 
 **Acceptance:** Existing safe chatbot functionality works from the reorganized package. Gemini may remain temporarily for regression testing only; if unavailable, use mocked responses until Phase 3.
 
 ### Phase 3 — Replace Gemini with Groq
 
-- [ ] Centralize Groq calls, model selection, timeouts and error handling in groq_client.py.
-- [ ] Adapt tool calling and response parsing to the selected supported Groq model.
-- [ ] Replace Gemini embeddings with a lightweight local embedding model.
-- [ ] Re-index doctor vectors in new ChromaDB collections; do not mix incompatible embeddings.
-- [ ] Remove unused Gemini dependencies and credentials after verification.
+- [x] Centralize Groq calls, model selection, timeouts and error handling in groq_client.py.
+- [x] Adapt tool calling and response parsing to the selected supported Groq model.
+- [x] Replace Gemini embeddings with a lightweight local embedding model.
+- [x] Re-index doctor vectors in new ChromaDB collections; do not mix incompatible embeddings.
+- [x] Remove unused Gemini dependencies and credentials after verification.
 
 **Acceptance:** Chatbot works without Gemini; doctor search and tool invocation pass regression tests.
 
@@ -381,11 +381,12 @@ From the project root in PowerShell with the existing medenv and a fresh local d
 .\medenv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ~~~
 
-Run a worker only when testing background jobs. The sidecar module command applies after Phase 2.
+Run the server and CLI in separate terminals. Only the CLI requires GROQ_API_KEY. Run the server with --reindex to refresh the local doctor and intent indexes and exit. Start a worker only when testing background jobs.
 
 ~~~powershell
 .\medenv\Scripts\python.exe -m celery -A config worker -l info --pool=solo
 .\medenv\Scripts\python.exe -m ai_sidecar.server
+.\medenv\Scripts\python.exe -m ai_sidecar.assistant
 ~~~
 
 PostgreSQL, RabbitMQ and Redis must be running locally. Start Celery only when testing background tasks. On Windows, a development worker may require `--pool=solo` or a Linux/WSL environment depending on the installed Celery version. The sidecar should bind to localhost during development.

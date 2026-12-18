@@ -1,1 +1,1 @@
-"""Local FastMCP server and legacy chat client."""
+"""Local FastMCP server and Groq chat client."""
