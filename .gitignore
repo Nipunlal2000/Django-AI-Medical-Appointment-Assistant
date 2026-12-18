@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 
 # === Virtual environment ===
-testenv/
+medenv/
 
 
 # === Environment variables ===
