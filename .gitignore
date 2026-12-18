@@ -46,6 +46,4 @@ db.sqlite3
 /chroma_db/
 service-account*.json
 
-REFACTORING_PLAN.md
-readme.md
-/wiki/
+*.md

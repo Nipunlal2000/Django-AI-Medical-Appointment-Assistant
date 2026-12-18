@@ -65,13 +65,16 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys)
     doctor = Doctor.objects.get(speciality="Dermatology")
     monkeypatch.setattr(config, "DJANGO_API_URL", live_server.url + "/api/")
     monkeypatch.setattr(assistant, "conversation_state", {})
+    monkeypatch.setattr(config, "DIALOGFLOW_PROJECT_ID", "")
     requests = []
     replies = iter([
+        {"content": json.dumps({"intent": "FIND_DOCTOR", "entities": {"specialty": "Dermatology"}})},
         call("find", "get_doctors", {"speciality": "derm"}),
         {"content": "Dr Demo 1"},
+        {"content": json.dumps({"intent": "CHECK_AVAILABILITY", "entities": {"date": "tomorrow"}})},
         call("slots", "get_available_slots", {"doctor_id": doctor.pk, "date_query": "tomorrow"}),
         {"content": "Four slots available"},
-        call("blocked", "book_appointment", {}),
+        {"content": json.dumps({"intent": "BOOK_APPOINTMENT", "entities": {}})},
     ])
 
     def provider(request):
@@ -99,13 +102,16 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys)
     assert assistant.conversation_state["doctor_id"] == doctor.pk
     assert len(assistant.conversation_state["available_slots"]) == 4
     assert "Four slots available" in capsys.readouterr().out
-    assert len(requests) == 5
+    assert len(requests) == 7
+    assert requests[0]["response_format"] == {"type": "json_object"}
+    assert "tools" not in requests[0]
+    assert "FIND_DOCTOR" in requests[1]["messages"][-1]["content"]
     assert requests[0]["model"] == config.GROQ_MODEL
-    assert {t["function"]["name"] for t in requests[0]["tools"]} == assistant.CHAT_TOOLS
-    first_result = requests[1]["messages"][-1]
+    assert {t["function"]["name"] for t in requests[1]["tools"]} == assistant.CHAT_TOOLS
+    first_result = requests[2]["messages"][-1]
     assert first_result["role"] == "tool" and first_result["tool_call_id"] == "find"
     assert json.loads(first_result["content"])["data"][0]["id"] == doctor.pk
-    assert requests[3]["messages"][-1]["tool_call_id"] == "slots"
+    assert requests[5]["messages"][-1]["tool_call_id"] == "slots"
     assert not BookAppointment.objects.exists()
 
 
@@ -183,7 +189,9 @@ def test_groq_failure_after_lookup_uses_verified_results(monkeypatch):
 
     async def exercise():
         async with mock_client(lambda _: next(responses)) as client:
-            return await assistant.respond(client, mcp, messages, tools, "Find doctors")
+            return await assistant.respond(
+                client, mcp, messages, tools, {"intent": "FIND_DOCTOR", "entities": {}}
+            )
 
     reply = asyncio.run(exercise())
     assert "Dr Demo" in reply and "private detail" not in reply

@@ -12,6 +12,8 @@ celery==5.7.0
 httpx==0.29.0
 fastmcp==3.3.1
 groq==1.7.0
+google-cloud-dialogflow==2.54.0
+tzdata==2026.6
 sentence-transformers==5.7.0
 chromadb==1.5.9
 

@@ -20,6 +20,10 @@ DJANGO_API_URL = local_url("DJANGO_API_URL", "http://127.0.0.1:8000/api/").rstri
 INTERNAL_API_TOKEN = config("INTERNAL_API_TOKEN", default="").strip()
 GROQ_API_KEY = config("GROQ_API_KEY", default="").strip()
 GROQ_MODEL = config("GROQ_MODEL", default="").strip() or "openai/gpt-oss-20b"
+DIALOGFLOW_PROJECT_ID = config("DIALOGFLOW_PROJECT_ID", default="").strip()
+GOOGLE_APPLICATION_CREDENTIALS = config("GOOGLE_APPLICATION_CREDENTIALS", default="").strip()
+NLU_MIN_CONFIDENCE = config("NLU_MIN_CONFIDENCE", default=0.7, cast=float)
+USER_TIMEZONE = config("USER_TIMEZONE", default="UTC")
 EMBEDDING_MODEL = config("EMBEDDING_MODEL", default="all-MiniLM-L6-v2").strip()
 CHROMA_DB_PATH = Path(__file__).resolve().parent.parent / config("CHROMA_DB_PATH", default="chroma_db")
 AI_REQUEST_TIMEOUT = config("AI_REQUEST_TIMEOUT", default=30, cast=int)

@@ -35,15 +35,18 @@ def tool_definitions(tools, allowed):
 
 
 async def complete(client, messages, tools):
-    """Return just the assistant message fields needed for the next Groq turn."""
+    """Use JSON mode for classification and function calling for directory replies."""
+    options = (
+        {"response_format": {"type": "json_object"}, "temperature": 0}
+        if tools is None
+        else {"tools": tools, "tool_choice": "auto", "parallel_tool_calls": False}
+    )
     try:
         async with asyncio.timeout(config.AI_REQUEST_TIMEOUT):
             result = await client.chat.completions.create(
                 model=config.GROQ_MODEL,
                 messages=messages,
-                tools=tools,
-                tool_choice="auto",
-                parallel_tool_calls=False,
+                **options,
             )
     except (TimeoutError, groq.APITimeoutError):
         raise ChatError("Groq timed out. Please try again.") from None

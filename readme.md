@@ -36,7 +36,7 @@ Schedules must comprise whole slots. An optional preferred doctor grants no acce
 
 ---
 
-## Phase 3 sidecar
+## Phase 4 sidecar
 
 Run the commands below in three PowerShell terminals from the project root after the setup above. Configure a unique nonempty INTERNAL_API_TOKEN in the local .env. Django, FastMCP and the CLI share this local service credential. Keep it out of code and chat messages.
 
@@ -46,11 +46,36 @@ Run the commands below in three PowerShell terminals from the project root after
 .\medenv\Scripts\python.exe -m ai_sidecar.assistant
 ~~~
 
-The CLI reads GROQ_API_KEY and GROQ_MODEL from .env. The default model is openai/gpt-oss-20b. Check [Groq free limits](https://console.groq.com/docs/rate-limits) and [tool support](https://console.groq.com/docs/tool-use/overview) before changing models. Use synthetic data only. Conversation text and directory tool results go to Groq. The server and indexing command work without a Groq key.
+The CLI reads GROQ_API_KEY and GROQ_MODEL from .env. The default model is openai/gpt-oss-20b. Check [Groq free limits](https://console.groq.com/docs/rate-limits) and [tool support](https://console.groq.com/docs/tool-use/overview) before changing models. Use synthetic data only. The assistant sends structured selections and directory results to Groq for response generation. Groq also receives the minimized turn text when NLU fallback is needed. The server and indexing command work without a Groq key.
 
 MCP_SERVER_URL defaults to http://127.0.0.1:8001/mcp using the existing SSE transport. DJANGO_API_URL defaults to http://127.0.0.1:8000/api/. Both addresses must be local. The service token permits read-only directory access through internal/doctors/ and internal/availability-slots/. It grants no Django patient or booking access.
 
 Try “Find a dermatologist” followed by “Show tomorrow's slots” after seeding. Type “exit” to quit. The CLI exposes only doctor and slot lookup to the model. The existing vector and shared memory tools remain available to trusted local MCP clients for synthetic tests only. The MCP server uses local CPU embeddings for doctor profiles, sample intents and demo memory. Symptom-based search remains disabled for chat.
+
+### Dialogflow ES and Groq intent routing
+
+Use an English Dialogflow **ES** agent in the global region. Set DIALOGFLOW_PROJECT_ID and provide Application Default Credentials or set GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON path outside Git. The account needs permission to detect intents. Keep billing disabled and review [Dialogflow ES quotas](https://cloud.google.com/dialogflow/quotas) before live use. The CLI still needs GROQ_API_KEY for responses. Missing Dialogflow configuration selects Groq for classification.
+
+Configure intent display names and parameters to match this contract. Add representative synthetic training phrases in the ES console. No webhook or write action is required.
+
+| Intent | Sample phrase | Parameters |
+| --- | --- | --- |
+| FIND_DOCTOR | Find dermatology in Chennai | specialty, location |
+| CHECK_AVAILABILITY | Show slots tomorrow | date using @sys.date |
+| SELECT_DOCTOR | The second doctor | doctor_index using @sys.ordinal |
+| SELECT_SLOT | The first slot | slot_index using @sys.ordinal |
+| BOOK_APPOINTMENT, CANCEL_APPOINTMENT, RESCHEDULE_APPOINTMENT | Book an appointment | Recognition only |
+| GREETING, GENERAL_CONVERSATION, CONFIRM, DENY | Hello | None |
+
+The CLI uses one opaque ES session per conversation. It masks common contact details and labeled identifiers before classification. This is best-effort filtering. Use synthetic data only. No patient records or past conversation messages are included in classification calls.
+
+Set USER_TIMEZONE to an IANA zone such as Asia/Kolkata. It defaults to UTC. Relative dates resolve to calendar days in that zone. Django schedules still use the configured clinic clock. A single day is YYYY-MM-DD. This week and next week preserve the existing rolling seven-day window. Doctor and slot IDs must belong to the current result lists. Indexes start at one.
+
+NLU_MIN_CONFIDENCE defaults to 0.70. A lower Dialogflow score, fallback intent, missing project or request failure triggers Groq JSON classification. Groq confidence is always null. Competing choices and invalid dates or selections trigger clarification. If both services are unavailable, the CLI reports the outage. The CLI only permits directory reads.
+
+~~~powershell
+.\medenv\Scripts\python.exe -m pytest ai_sidecar/tests/test_nlu.py -q
+~~~
 
 ### Local vectors
 

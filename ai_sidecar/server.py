@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
@@ -38,8 +38,15 @@ def resolve_date_query(date_query: str | None):
         end = today + timedelta(days=6)
         return today, end
 
-    # DD-MM-YYYY
     try:
+        if "/" in text:
+            start, end = (date.fromisoformat(part) for part in text.split("/"))
+            if 0 <= (end - start).days <= 6:
+                return start, end
+            return None, None
+        if len(text) == 10 and text[4] == "-":
+            day = date.fromisoformat(text)
+            return day, day
         d = datetime.strptime(text, "%d-%m-%Y").date()
         return d, d
 

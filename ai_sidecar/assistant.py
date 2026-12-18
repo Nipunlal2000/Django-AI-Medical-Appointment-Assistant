@@ -9,6 +9,9 @@ from fastmcp.client.transports.sse import SSETransport
 from . import config
 from .chatbot_utils import format_tool_response
 from .llm import groq_client
+from .nlu.dialogflow import DialogflowProvider
+from .nlu.groq_nlu import GroqNLUProvider
+from .nlu.router import NLURouter
 from .prompts import directory_prompt
 
 CHAT_TOOLS = {"get_doctors", "get_available_slots"}
@@ -41,78 +44,28 @@ def print_state():
     print(json.dumps(conversation_state, indent=2))
 
 
-def detect_slot_selection(user_input: str):
-    """
-    Detect simple slot selection phrases.
-    Returns slot index or None.
-    """
-
-    text = user_input.lower().strip()
-
-    mappings = {
-        "first": 0,
-        "1": 0,
-        "one": 0,
-
-        "second": 1,
-        "2": 1,
-        "two": 1,
-
-        "third": 2,
-        "3": 2,
-        "three": 2,
-
-        "fourth": 3,
-        "4": 3,
-        "four": 3,
-
-        "fifth": 4,
-        "5": 4,
-        "five": 4,
-    }
-
-    for word, index in mappings.items():
-        if word in text:
-            return index
-
-    return None
-
-
-def detect_doctor_selection(user_input):
-
-    doctors = conversation_state.get("candidate_doctors", [])
-
-    text = user_input.lower().strip()
-
-    # Number selection
-    mappings = {
-        "first": 0,
-        "1": 0,
-        "one": 0,
-        "second": 1,
-        "2": 1,
-        "two": 1,
-        "third": 2,
-        "3": 2,
-        "three": 2,
-    }
-
-    for word, index in mappings.items():
-        if word in text and index < len(doctors):
-            return doctors[index]
-
-    # Name selection
-
-    for doctor in doctors:
-        if doctor["name"].lower() in text:
-            return doctor
-    return None
+def apply_selection(match):
+    entities = match["entities"]
+    update_state(intent=match["intent"])
+    if "doctor_id" in entities and entities["doctor_id"] != conversation_state["doctor_id"]:
+        doctor = next(
+            row for row in conversation_state["candidate_doctors"]
+            if row["id"] == entities["doctor_id"]
+        )
+        update_state(
+            doctor_id=doctor["id"], doctor_name=doctor["name"],
+            available_slots=[], slot_id=None, appointment_date=None,
+        )
+    if "date" in entities and "slot_id" not in entities:
+        update_state(available_slots=[], slot_id=None, appointment_date=None)
+    if "slot_id" in entities:
+        update_state(slot_id=entities["slot_id"])
 
 
 def apply_result(name, data):
     if name == "get_doctors":
         reset_state()
-        update_state(intent="find_doctor", candidate_doctors=data)
+        update_state(intent="FIND_DOCTOR", candidate_doctors=data)
         if len(data) == 1:
             update_state(doctor_id=data[0]["id"], doctor_name=data[0]["name"])
     elif name == "get_available_slots":
@@ -121,10 +74,12 @@ def apply_result(name, data):
         )
 
 
-async def respond(client, mcp, messages, tools, user_text):
+async def respond(client, mcp, messages, tools, match):
     """Keep complete tool exchanges in order, including each Groq call ID."""
     selection = {key: conversation_state.get(key) for key in ("doctor_id", "doctor_name", "slot_id")}
-    context = f"Current selection: {json.dumps(selection)}\nUser: {user_text}"
+    context = json.dumps({
+        "selection": selection, "intent": match["intent"], "entities": match["entities"],
+    })
     turn = [{"role": "user", "content": context}]
     remaining = config.MAX_TOOL_CALLS
     allowed = {tool["function"]["name"] for tool in tools}
@@ -144,6 +99,18 @@ async def respond(client, mcp, messages, tools, user_text):
         calls = groq_client.parse_calls(reply["tool_calls"], allowed, remaining)
         remaining -= len(calls)
         for call_id, name, args in calls:
+            if name == "get_available_slots":
+                doctor_id = args.get("doctor_id")
+                candidates = conversation_state.get("candidate_doctors", [])
+                if (
+                    type(doctor_id) is not int
+                    or doctor_id not in {row["id"] for row in candidates}
+                    or conversation_state.get("doctor_id") not in (None, doctor_id)
+                ):
+                    return "Which listed doctor would you like to check?"
+                if not match["entities"].get("date"):
+                    return "Which date would you like to check?"
+                args["date_query"] = match["entities"]["date"]
             try:
                 result = await mcp.call_tool(name, arguments=args)
                 parsed = json.loads(result.content[0].text)
@@ -162,6 +129,7 @@ async def run_chatbot():
     async with groq_client.create_client() as client, Client(
         transport, timeout=config.AI_REQUEST_TIMEOUT
     ) as mcp:
+        router = NLURouter(DialogflowProvider(), GroqNLUProvider(client))
         tools = groq_client.tool_definitions(await mcp.list_tools(), CHAT_TOOLS)
         messages = [{"role": "system", "content": directory_prompt()}]
         print("Doctor directory and availability. Type 'exit' to quit.")
@@ -175,18 +143,20 @@ async def run_chatbot():
             if not user_input:
                 continue
 
-            slots = conversation_state["available_slots"]
-            slot_index = detect_slot_selection(user_input)
-            doctor = detect_doctor_selection(user_input)
-            if slots and slot_index is not None and slot_index < len(slots):
-                update_state(slot_id=slots[slot_index]["id"])
-            elif doctor:
-                update_state(
-                    doctor_id=doctor["id"], doctor_name=doctor["name"],
-                    available_slots=[], slot_id=None, appointment_date=None,
-                )
+            match = await router.route(user_input, state=conversation_state)
+            if match["status"] == "unavailable":
+                print("AI: Intent detection is unavailable. Check provider settings or try again later.")
+                continue
+            if match["status"] != "matched":
+                print("AI: Please clarify the specialty, date or choice from the current list.")
+                continue
+            if match["intent"] in {"BOOK_APPOINTMENT", "CANCEL_APPOINTMENT", "RESCHEDULE_APPOINTMENT"}:
+                print("AI: Appointment changes are unavailable. I can check doctors and slots.")
+                continue
+
+            apply_selection(match)
             try:
-                answer = await respond(client, mcp, messages, tools, user_input)
+                answer = await respond(client, mcp, messages, tools, match)
             except groq_client.ChatError as exc:
                 answer = str(exc)
             print(f"\nAI: {answer}")

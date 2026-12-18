@@ -64,6 +64,8 @@ GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
 DIALOGFLOW_PROJECT_ID=
 GOOGLE_APPLICATION_CREDENTIALS=
+NLU_MIN_CONFIDENCE=0.7
+USER_TIMEZONE=UTC
 MCP_SERVER_URL=http://127.0.0.1:8001/mcp
 DJANGO_API_URL=http://127.0.0.1:8000/api/
 INTERNAL_API_TOKEN=
@@ -283,21 +285,22 @@ Add `__init__.py` to Python packages as appropriate. This is a target, not a man
 
 ### Phase 4 — Structured NLU
 
-- [ ] Define a small NLUProvider interface using ABC and abstractmethod.
-- [ ] Implement DialogflowProvider and GroqNLUProvider with a common response dictionary.
-- [ ] Inject primary and fallback providers into NLURouter.
-- [ ] Normalize intents, entities and provider status; validate dates and selected IDs.
-- [ ] Fall back on provider failure, low confidence or unmatched intent; ask for clarification when ambiguous.
-- [ ] Avoid sending unnecessary personal information to providers.
+- [x] Define a small NLUProvider interface using ABC and abstractmethod.
+- [x] Implement DialogflowProvider and GroqNLUProvider with a common response dictionary.
+- [x] Inject primary and fallback providers into NLURouter.
+- [x] Normalize intents, entities and provider status; validate dates and selected IDs.
+- [x] Fall back on provider failure, low confidence or unmatched intent; ask for clarification when ambiguous.
+- [x] Avoid sending unnecessary personal information to providers.
 
 Example normalized response:
 
 ```json
 {
   "intent": "BOOK_APPOINTMENT",
-  "entities": {"specialty": "Dermatology", "date": "tomorrow"},
+  "entities": {"specialty": "Dermatology", "date": "2030-01-03"},
   "provider": "dialogflow",
-  "confidence": 0.92
+  "confidence": 0.92,
+  "status": "matched"
 }
 ```
 

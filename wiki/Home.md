@@ -99,6 +99,7 @@ Django-AI-Medical-Appointment-Assistant/
 │   ├── assistant.py         # Groq chat CLI
 │   ├── config.py            # Local service settings
 │   ├── clients/             # Authenticated Django reads
+│   ├── nlu/                 # Dialogflow ES and Groq classification
 │   ├── llm/                 # Groq client
 │   ├── retrieval/           # Local embeddings and Chroma
 │   ├── chatbot_utils.py
