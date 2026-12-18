@@ -11,7 +11,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 from mcp_server import format_tool_response
-from testproject import settings
+from config import settings
 from chatbot_utils import send_to_gemini
 
 def sanitize_schema(schema: dict) -> dict:

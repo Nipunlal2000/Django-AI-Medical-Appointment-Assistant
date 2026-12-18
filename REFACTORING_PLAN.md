@@ -30,7 +30,7 @@ Refactor the existing Django medical appointment chatbot into a structured, main
 | Task broker | RabbitMQ via existing Celery configuration |
 | Cache / optional task results | Redis via existing configuration |
 | Email | Existing Gmail SMTP configuration |
-| Testing | Django TestCase, unittest, mocked provider calls |
+| Testing | pytest with pytest-django, mocked provider calls |
 | Logging | Standard Python logging, redacted execution metadata |
 
 No FastAPI, SQLAlchemy, Alembic, mandatory Pydantic models, Docker Compose dependency, multi-agent framework or paid service is required. Existing Docker files may be retained for future use.
@@ -42,7 +42,7 @@ Use a local `.env` file, excluded from Git. Commit only `.env.example` with plac
 ```dotenv
 DEBUG=TRUE
 ALLOWED_HOSTS=localhost,127.0.0.1,web
-DB_NAME=medical_assistant
+DB_NAME=medical_assistant_phase1
 DB_USER=postgres
 DB_PASSWORD=
 DB_HOST=localhost
@@ -135,6 +135,7 @@ Django-AI-Medical-Appointment-Assistant/
 │   ├── celery.py
 │   ├── asgi.py
 │   └── wsgi.py
+├── accounts/                  # Email login, roles and profile provisioning
 ├── doctors/
 │   ├── migrations/
 │   ├── __init__.py
@@ -220,7 +221,7 @@ Add `__init__.py` to Python packages as appropriate. This is a target, not a man
 | Existing | Destination |
 |---|---|
 | testproject/ | config/ |
-| testApp/models.py, serializers.py, views.py, urls.py, admin.py | Split into doctors, patients, appointments after reviewing relationships |
+| testApp/models.py, serializers.py, views.py, urls.py, admin.py | Split into accounts, doctors, patients, appointments after reviewing relationships |
 | testApp/mixins.py | common/mixins.py if genuinely shared |
 | testApp/migrations/ | Fresh migrations for new apps and new DB; preserve old history in Git |
 | chatbot_agent.py | ai_sidecar/assistant.py, conversation/ |
@@ -232,9 +233,16 @@ Add `__init__.py` to Python packages as appropriate. This is a target, not a man
 
 ## 7. Implementation phases
 
+### Git workflow
+
+- Continue all development on the existing `main` branch. Do not create phase branches.
+- Keep each completed phase in one separate commit. After verification, suggest a commit message and leave the changes unstaged. The project owner handles all staging, commits and pushes manually.
+- Never push commits, branches or tags automatically. Do not force-push, rewrite existing history or discard local work.
+- The Phase 0 and Phase 1 consolidation was the only exception to manual staging and committing. The two commits on `main` are `Implemented code stabilization` followed by `Implemented restructuring and RBAC`.
+
 ### Phase 0 — Baseline and audit
 
-- [ ] Create a refactoring Git branch and tag the original working version.
+- [x] Preserve the original implementation and phase histories locally under `archive/phase-0` and `archive/phase-1`.
 - [ ] Review models, serializers, views, URLs, settings, four AI files and requirements.
 - [ ] Record existing API contracts and a successful synthetic appointment conversation.
 - [ ] Identify authentication gaps and disable unsafe patient search or symptom-based routine booking until corrected.
@@ -244,13 +252,13 @@ Add `__init__.py` to Python packages as appropriate. This is a target, not a man
 
 ### Phase 1 — Django restructuring
 
-- [ ] Rename testproject to config; update manage.py, ASGI, WSGI, ROOT_URLCONF and settings references.
-- [ ] Split testApp by domain only after reviewing foreign keys and any custom user model.
-- [ ] Update INSTALLED_APPS, app labels, imports, serializers, admin and URL includes.
-- [ ] Configure new PostgreSQL DB through .env; generate fresh migrations for the new apps only.
-- [ ] Preserve existing API paths where practical and seed synthetic doctors, patients and slots.
-- [ ] Centralize booking rules in appointments/services.py where useful.
-- [ ] Verify Celery, RabbitMQ, Redis and email settings.
+- [x] Rename testproject to config; update manage.py, ASGI, WSGI, ROOT_URLCONF and settings references.
+- [x] Split testApp by domain only after reviewing foreign keys and any custom user model.
+- [x] Update INSTALLED_APPS, app labels, imports, serializers, admin and URL includes.
+- [x] Configure new PostgreSQL DB through .env; generate fresh migrations for the new apps only.
+- [x] Preserve existing API paths where practical and seed synthetic doctors, patients and slots.
+- [x] Centralize booking rules in appointments/services.py where useful.
+- [x] Verify Celery, RabbitMQ, Redis and email settings.
 
 **Acceptance:** Django checks and migrations pass; doctor, patient and appointment APIs work against the new database.
 
@@ -352,7 +360,7 @@ Basic safety and authorization are required from Phase 0 onward; this phase cons
 ### Phase 9 — Testing, evaluation and documentation
 
 - [ ] Add Django business/API tests and sidecar unit tests with mocked providers.
-- [ ] Add PostgreSQL concurrency tests using TransactionTestCase or equivalent independent transactions.
+- [ ] Add PostgreSQL concurrency tests using pytest.mark.django_db(transaction=True) and independent connections.
 - [ ] Build an initial dataset of 30–50 synthetic conversation scenarios covering NLU, booking, corrections, RAG, safety and failures.
 - [ ] Record task completion, intent accuracy, tool errors, latency and token usage where available.
 - [ ] Document architecture, setup, API examples, design patterns, limitations and trade-offs.
@@ -362,22 +370,23 @@ Basic safety and authorization are required from Phase 0 onward; this phase cons
 
 ## 8. Local development commands
 
-After configuration and restructuring (commands are provisional until actual code is reviewed):
+From the project root in PowerShell with the existing medenv and a fresh local database configured in .env
 
-```bash
-python -m pip install -r requirements.txt
-python manage.py check
-python manage.py makemigrations
-python manage.py migrate
-python manage.py runserver 127.0.0.1:8000
-```
+~~~powershell
+.\medenv\Scripts\python.exe -m pip install -r requirements.txt
+.\medenv\Scripts\python.exe manage.py check
+.\medenv\Scripts\python.exe manage.py migrate
+.\medenv\Scripts\python.exe manage.py seed_demo
+.\medenv\Scripts\python.exe -m pytest
+.\medenv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+~~~
 
-In separate terminals:
+Run a worker only when testing background jobs. The sidecar module command applies after Phase 2.
 
-```bash
-python -m ai_sidecar.server
-celery -A config worker -l info
-```
+~~~powershell
+.\medenv\Scripts\python.exe -m celery -A config worker -l info --pool=solo
+.\medenv\Scripts\python.exe -m ai_sidecar.server
+~~~
 
 PostgreSQL, RabbitMQ and Redis must be running locally. Start Celery only when testing background tasks. On Windows, a development worker may require `--pool=solo` or a Linux/WSL environment depending on the installed Celery version. The sidecar should bind to localhost during development.
 

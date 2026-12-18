@@ -1,5 +1,43 @@
 # 🏥 AI-Powered Medical Appointment Assistant
 
+## Phase 1 local backend
+
+The active Django project lives in **config**. The original chatbot overview below describes the earlier prototype. Patient search and booking through MCP remain disabled. Use the Django APIs for synthetic data. See [the refactoring plan](REFACTORING_PLAN.md) for the remaining phases.
+
+Use the existing medenv. For a fresh checkout, configure a local .env from .env.example, supply a unique SECRET_KEY and credentials, and create a new PostgreSQL database named medical_assistant_phase1. Leave the old database untouched. Start Redis for throttling and RabbitMQ for Celery. Email defaults to disabled.
+
+~~~powershell
+.\medenv\Scripts\python.exe -m pip install -r requirements.txt
+.\medenv\Scripts\python.exe manage.py check
+.\medenv\Scripts\python.exe manage.py migrate
+.\medenv\Scripts\python.exe manage.py seed_demo
+.\medenv\Scripts\python.exe -m pytest
+.\medenv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
+~~~
+
+The seed command creates three synthetic doctors and patients, with four slots per doctor for tomorrow in UTC. Repeating it on the same day preserves existing schedules. Demo and API-provisioned accounts start with unusable passwords. Use the interactive commands below to set a local password for a demo patient or create a superadmin. pytest-django uses a separate PostgreSQL test database and requires permission to create it.
+
+~~~powershell
+.\medenv\Scripts\python.exe manage.py changepassword patient1@example.invalid
+.\medenv\Scripts\python.exe manage.py createsuperuser
+~~~
+
+POST email and password to **/api/token/** and send the access token as a Bearer token. Both /api/token/refresh/ and /api/api/token/refresh/ accept a refresh token.
+
+| API | GET | POST |
+| --- | --- | --- |
+| /api/doctors/ | Public directory | Superadmin supplies name, email, speciality, location and optional is_available |
+| /api/patients/ | Own profile, assigned patients for doctors, all for superadmins | Superadmin supplies name, email and optional preferred doctor ID |
+| /api/availability/ | Public schedules | Doctor for own schedule or superadmin supplies doctor, date, start_time, end_time and slot_duration in minutes |
+| /api/availability-slots/ | Future unbooked slots with nested doctor_availability | Doctor or superadmin can fill a missing slot using doctor_availability ID, start_time and end_time |
+| /api/book-appointments/ | Own bookings, assigned bookings for doctors, all for superadmins | Patient supplies doctor and slot IDs. Only superadmins can select a different patient ID |
+
+Schedules must comprise whole slots. An optional preferred doctor grants no access. The authenticated patient identity determines ownership. The chatbot app reserves the conversation boundary for later phases.
+
+---
+
+## Historical prototype
+
 An intelligent medical appointment booking system built using **Django**, **FastMCP**, **Google Gemini**, **ChromaDB**, and **PostgreSQL**.
 
 This project was created as an exploration into **Agentic AI**, **Model Context Protocol (MCP)**, semantic search, memory systems, and AI-assisted healthcare workflows.

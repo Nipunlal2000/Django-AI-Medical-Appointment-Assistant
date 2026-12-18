@@ -8,7 +8,7 @@ import asyncpg
 import json
 
 from mcp_utils import error_response, success_response, tool_error_handler
-from testproject import settings
+from config import settings
 from datetime import datetime, timedelta
 
 mcp = FastMCP("Medical Semantic Core Engine")
@@ -21,6 +21,13 @@ chroma_client = chromadb.PersistentClient(path=settings.CHROMA_DB_PATH)
 doctor_collection = chroma_client.get_or_create_collection(name="doctor_specialties")
 intent_collection = chroma_client.get_or_create_collection(name="intent_collection")
 memory_collection = chroma_client.get_or_create_collection(name="conversation_memory")
+
+# Keep legacy read-only doctor tools compatible until the sidecar migration.
+DOCTOR_SOURCE = """(
+    SELECT d.id, u.name, d.speciality, d.location, d.is_available
+    FROM doctors_doctor d JOIN accounts_user u ON u.id = d.user_id
+    WHERE u.is_active
+) AS doctor"""
 
 DB_CONFIG = {
     "user": settings.DATABASES["default"]["USER"],
@@ -128,7 +135,7 @@ def format_tool_response(tool_name: str, parsed_response: dict) -> str:
         for doctor in data:
 
             response += (
-                f"• {doctor['name']} "
+                f"â€¢ {doctor['name']} "
                 f"({doctor['speciality']}) "
                 f"- {doctor['location']}\n"
             )
@@ -153,7 +160,7 @@ def format_tool_response(tool_name: str, parsed_response: dict) -> str:
         for patient in data:
 
             response += (
-                f"• {patient['id']} - "
+                f"â€¢ {patient['id']} - "
                 f"{patient['name']}\n"
             )
 
@@ -209,7 +216,7 @@ def format_tool_response(tool_name: str, parsed_response: dict) -> str:
         response = "Relevant memories:\n\n"
 
         for item in data:
-            response += f"• {item}\n"
+            response += f"â€¢ {item}\n"
 
         return response
 
@@ -227,14 +234,14 @@ async def get_available_doctors_by_speciality(
     try:
 
         rows = await conn.fetch(
-            """
+            f"""
             SELECT
                 id,
                 name,
                 speciality,
                 location,
                 is_available
-            FROM "testApp_doctor"
+            FROM {DOCTOR_SOURCE}
             WHERE speciality ILIKE $1
             AND is_available = TRUE
             ORDER BY name
@@ -262,7 +269,7 @@ async def build_semantic_index() -> str:
     """
     conn = await asyncpg.connect(**DB_CONFIG)
     try:
-        rows = await conn.fetch('SELECT id, name, speciality, location, is_available FROM "testApp_doctor"')
+        rows = await conn.fetch(f'SELECT id, name, speciality, location, is_available FROM {DOCTOR_SOURCE}')
         if not rows:
             return "No records found in Django database to seed vectors."
             
@@ -459,7 +466,7 @@ async def semantic_search_doctors(
         # print(
         #     f"[Semantic Match] "
         #     f"{user_symptom_prompt} "
-        #     f"→ {best_speciality}"
+        #     f"â†’ {best_speciality}"
         # )
 
         available_doctors = (
@@ -509,14 +516,14 @@ async def get_doctors(
     conn = await asyncpg.connect(**DB_CONFIG)
 
     try:
-        query = """
+        query = f"""
             SELECT
                 id,
                 name,
                 speciality,
                 location,
                 is_available
-            FROM "testApp_doctor"
+            FROM {DOCTOR_SOURCE}
             WHERE is_available = TRUE
         """
 
@@ -561,10 +568,10 @@ async def get_available_slots(
     try:
         # Validate doctor
         doctor = await conn.fetchrow(
-            """
+            f"""
             SELECT id
-            FROM "testApp_doctor"
-            WHERE id = $1
+            FROM {DOCTOR_SOURCE}
+            WHERE id = $1 AND is_available
             """,
             doctor_id
         )
@@ -595,14 +602,14 @@ async def get_available_slots(
                 das.start_time,
                 das.end_time,
                 da.date
-            FROM "testApp_doctoravailabilityslot" das
-            INNER JOIN "testApp_doctoravailability" da
+            FROM doctors_doctoravailabilityslot das
+            INNER JOIN doctors_doctoravailability da
                 ON da.id = das.doctor_availability_id
             WHERE da.doctor_id = $1
             AND da.date BETWEEN $2 AND $3
             AND das.id NOT IN (
                     SELECT slot_id
-                    FROM "testApp_bookappointment"
+                    FROM appointments_bookappointment
             )
             ORDER BY da.date, das.start_time
             """,
@@ -631,203 +638,8 @@ async def get_available_slots(
         await conn.close()
 
 
-# MCP exposure disabled pending safety and patient ownership checks.
-@tool_error_handler
-async def search_patients(
-    patient_name: str
-) -> str:
-    """
-    Search patients by name.
-    """
-
-    conn = await asyncpg.connect(**DB_CONFIG)
-
-    try:
-        rows = await conn.fetch(
-            """
-            SELECT
-                id,
-                name,
-                doctor_id
-            FROM "testApp_patient"
-            WHERE name ILIKE $1
-            LIMIT 10
-            """,
-            f"%{patient_name}%"
-        )
-
-        if not rows:
-            return error_response(
-                "No matching patients found."
-            )
-
-        return success_response(
-            [dict(row) for row in rows],
-            f"Found {len(rows)} patient(s)."
-        )
-
-    except Exception as e:
-        return error_response(str(e))
-
-    finally:
-        await conn.close()
-
-
-# MCP exposure disabled pending safety and patient ownership checks.
-@tool_error_handler
-async def get_patient(patient_id: int) -> str:
-    """
-    Fetches patient details.
-    """
-
-    conn = await asyncpg.connect(**DB_CONFIG)
-
-    try:
-        row = await conn.fetchrow(
-            """
-            SELECT
-                id,
-                name,
-                doctor_id
-            FROM "testApp_patient"
-            WHERE id = $1
-            """,
-            patient_id,
-        )
-
-        if not row:
-            return error_response("Patient not found")
-
-        return success_response(dict(row))
-
-    finally:
-        await conn.close()
-
-# MCP exposure disabled pending safety and patient ownership checks.
-@tool_error_handler
-async def book_appointment(
-    patient_id: int,
-    doctor_id: int,
-    slot_id: int,
-) -> str:
-    """
-    Books an appointment for a patient with a doctor on a specific slot.
-    """
-
-    conn = await asyncpg.connect(**DB_CONFIG)
-
-    try:
-        async with conn.transaction():
-            # Step 1: Validate Patient
-            patient = await conn.fetchrow(
-                """
-                SELECT id
-                FROM "testApp_patient"
-                WHERE id = $1
-                """,
-                patient_id
-            )
-
-            if not patient:
-                return error_response(
-                    "Patient not found"
-                )
-
-            # Step 2: Validate Doctor
-            doctor = await conn.fetchrow(
-                """
-                SELECT id
-                FROM "testApp_doctor"
-                WHERE id = $1
-                """,
-                doctor_id
-            )
-
-            if not doctor:
-                return error_response(
-                    "Doctor not found"
-                )
-
-            # Step 3: Validate Slot Exists
-            slot = await conn.fetchrow(
-                """
-                SELECT
-                    das.id,
-                    da.doctor_id
-                FROM "testApp_doctoravailabilityslot" das
-                INNER JOIN "testApp_doctoravailability" da
-                    ON da.id = das.doctor_availability_id
-                WHERE das.id = $1
-                """,
-                slot_id
-            )
-
-            if not slot:
-                return error_response(
-                    "Slot not found"
-                )
-
-            # Step 4: Verify Slot Belongs To Doctor
-            if slot["doctor_id"] != doctor_id:
-                return error_response(
-                    "Selected slot does not belong to selected doctor"
-                )
-
-            # Step 5: Check Existing Booking
-            existing_booking = await conn.fetchrow(
-                """
-                SELECT id
-                FROM "testApp_bookappointment"
-                WHERE slot_id = $1
-                """,
-                slot_id
-            )
-
-            if existing_booking:
-                return error_response(
-                    "Slot already booked"
-                )
-
-            # Step 6: Insert Appointment
-            appointment_id = await conn.fetchval(
-                """
-                INSERT INTO "testApp_bookappointment"
-                (
-                    patient_id,
-                    doctor_id,
-                    slot_id,
-                    created_at,
-                    updated_at
-                )
-                VALUES
-                (
-                    $1,
-                    $2,
-                    $3,
-                    CURRENT_TIMESTAMP,
-                    CURRENT_TIMESTAMP
-                )
-                RETURNING id
-                """,
-                patient_id,
-                doctor_id,
-                slot_id
-            )
-
-            # Step 7: Return Structured Response
-            return success_response(
-                {
-                    "appointment_id": appointment_id,
-                    "patient_id": patient_id,
-                    "doctor_id": doctor_id,
-                    "slot_id": slot_id
-                },
-                "Appointment booked successfully"
-            )
-
-    finally:
-        await conn.close()
-
+# Patient lookup and direct SQL booking remain disabled. Use the authenticated
+# Django APIs for these operations when the sidecar is migrated.
 
 # Create an automatic boot-up initializer
 async def auto_seed_if_empty():
