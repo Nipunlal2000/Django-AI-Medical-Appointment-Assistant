@@ -14,6 +14,7 @@ class BookAppointmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = BookAppointment
         fields = "__all__"
+        read_only_fields = ("cancelled_at",)
 
     def create(self, validated_data):
         return book_appointment(actor=self.context["request"].user, **validated_data)

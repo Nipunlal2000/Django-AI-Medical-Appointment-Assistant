@@ -12,7 +12,8 @@ from ai_sidecar import assistant, config, server
 from ai_sidecar.chatbot_utils import format_tool_response
 from ai_sidecar.llm import groq_client
 from appointments.models import BookAppointment
-from doctors.models import Doctor
+from patients.models import Patient
+from rest_framework_simplejwt.tokens import AccessToken
 
 
 @pytest.fixture
@@ -59,60 +60,62 @@ def test_slot_format():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys):
-    """Run the CLI, authenticated SSE, Django HTTP and PostgreSQL with a scripted model."""
+def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys, settings):
+    """A real authenticated CLI turn, a sidecar restart, then a confirmed write."""
     call_command("seed_demo")
-    doctor = Doctor.objects.get(speciality="Dermatology")
+    user = Patient.objects.first().user
+    token = str(AccessToken.for_user(user))
     monkeypatch.setattr(config, "DJANGO_API_URL", live_server.url + "/api/")
-    monkeypatch.setattr(assistant, "conversation_state", {})
     monkeypatch.setattr(config, "DIALOGFLOW_PROJECT_ID", "")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "synthetic")
     requests = []
-    replies = iter([
-        {"content": json.dumps({"intent": "FIND_DOCTOR", "entities": {"specialty": "Dermatology"}})},
-        call("find", "get_doctors", {"speciality": "derm"}),
-        {"content": "Dr Demo 1"},
-        {"content": json.dumps({"intent": "CHECK_AVAILABILITY", "entities": {"date": "tomorrow"}})},
-        call("slots", "get_available_slots", {"doctor_id": doctor.pk, "date_query": "tomorrow"}),
-        {"content": "Four slots available"},
-        {"content": json.dumps({"intent": "BOOK_APPOINTMENT", "entities": {}})},
-    ])
 
     def provider(request):
         requests.append(json.loads(request.content))
-        return completion(next(replies))
+        return completion({"content": json.dumps({
+            "intent": "FIND_DOCTOR", "entities": {"specialty": "Dermatology"},
+        })})
 
     monkeypatch.setattr(groq_client, "create_client", lambda: mock_client(provider))
-    messages = iter(["Find a dermatologist", "Tomorrow", "Book it", "exit"])
+    messages = iter(["Find a dermatologist", "Tomorrow", "first", "exit"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(messages))
+    monkeypatch.setattr(assistant, "getpass", lambda prompt: token)
 
-    async def exercise():
+    async def first_session():
         mcp = server.create_server()
         names = {tool.name for tool in await mcp.list_tools()}
-        assert assistant.CHAT_TOOLS <= names
+        assert {"get_doctors", "get_available_slots"} <= names
         assert not names.intersection({"book_appointment", "search_patients", "get_patient",
                                        "semantic_search_doctors"})
         async with run_server_async(mcp, transport="sse") as url:
-            monkeypatch.setattr(config, "MCP_SERVER_URL", url)
+            settings.MCP_SERVER_URL = url
             async with httpx.AsyncClient(trust_env=False) as client:
                 async with client.stream("GET", url) as response:
                     assert response.status_code == 401
+                denied = await client.post(url.removesuffix("/mcp") + "/internal/chat", json={})
+                assert denied.status_code == 401
             await assistant.run_chatbot()
 
-    asyncio.run(asyncio.wait_for(exercise(), timeout=40))
-    assert assistant.conversation_state["doctor_id"] == doctor.pk
-    assert len(assistant.conversation_state["available_slots"]) == 4
-    assert "Four slots available" in capsys.readouterr().out
-    assert len(requests) == 7
+    asyncio.run(asyncio.wait_for(first_session(), timeout=40))
+    output = capsys.readouterr().out
+    assert "Reply confirm" in output and "Dr Demo 1" in output
+    conversation_id = output.split("Conversation ID: ")[1].splitlines()[0]
+    assert len(requests) == 1
     assert requests[0]["response_format"] == {"type": "json_object"}
     assert "tools" not in requests[0]
-    assert "FIND_DOCTOR" in requests[1]["messages"][-1]["content"]
     assert requests[0]["model"] == config.GROQ_MODEL
-    assert {t["function"]["name"] for t in requests[1]["tools"]} == assistant.CHAT_TOOLS
-    first_result = requests[2]["messages"][-1]
-    assert first_result["role"] == "tool" and first_result["tool_call_id"] == "find"
-    assert json.loads(first_result["content"])["data"][0]["id"] == doctor.pk
-    assert requests[5]["messages"][-1]["tool_call_id"] == "slots"
     assert not BookAppointment.objects.exists()
+
+    async def second_session():
+        async with run_server_async(server.create_server(), transport="sse") as url:
+            settings.MCP_SERVER_URL = url
+            await assistant.run_chatbot(conversation_id)
+
+    messages = iter(["resume", "confirm", "exit"])
+    asyncio.run(asyncio.wait_for(second_session(), timeout=40))
+    assert BookAppointment.objects.get().patient.user == user
+    assert "booked" in capsys.readouterr().out
+    assert len(requests) == 1
 
 
 def call(call_id, name, arguments):
@@ -159,10 +162,10 @@ def test_missing_key(monkeypatch):
 def test_malformed_or_excessive_calls_are_blocked():
     calls = call("one", "get_doctors", {})["tool_calls"]
     with pytest.raises(groq_client.ChatError, match="limit"):
-        groq_client.parse_calls(calls, assistant.CHAT_TOOLS, 0)
+        groq_client.parse_calls(calls, {"get_doctors"}, 0)
     calls[0]["function"]["arguments"] = "{"
     with pytest.raises(groq_client.ChatError, match="arguments"):
-        groq_client.parse_calls(calls, assistant.CHAT_TOOLS, 1)
+        groq_client.parse_calls(calls, {"get_doctors"}, 1)
 
 
 def test_timeout_is_redacted():
@@ -173,30 +176,22 @@ def test_timeout_is_redacted():
 
 
 
-def test_groq_failure_after_lookup_uses_verified_results(monkeypatch):
-    monkeypatch.setattr(assistant, "conversation_state", {})
+def test_groq_function_and_tool_result_contract():
     responses = iter([
         completion(call("doctor", "get_doctors", {})),
-        httpx.Response(429, text="private detail"),
+        completion({"content": "Dr Demo"}),
     ])
-    result = {"success": True, "data": [
-        {"id": 1, "name": "Dr Demo", "speciality": "Dermatology", "location": "Demo Clinic"}
-    ]}
-    mcp = AsyncMock()
-    mcp.call_tool.return_value.content = [AsyncMock(text=json.dumps(result))]
-    messages = []
-    tools = [{"type": "function", "function": {"name": "get_doctors"}}]
 
     async def exercise():
         async with mock_client(lambda _: next(responses)) as client:
-            return await assistant.respond(
-                client, mcp, messages, tools, {"intent": "FIND_DOCTOR", "entities": {}}
-            )
+            reply = await groq_client.complete(client, [], [])
+            assert groq_client.parse_calls(reply["tool_calls"], {"get_doctors"}, 1) == [
+                ("doctor", "get_doctors", {})
+            ]
+            messages = [reply, {"role": "tool", "tool_call_id": "doctor", "content": "Dr Demo"}]
+            assert (await groq_client.complete(client, messages, []))["content"] == "Dr Demo"
 
-    reply = asyncio.run(exercise())
-    assert "Dr Demo" in reply and "private detail" not in reply
-    assert messages[-2]["tool_call_id"] == "doctor"
-    assert messages[-1] == {"role": "assistant", "content": reply}
+    asyncio.run(exercise())
 
 
 def test_client_uses_configured_timeout(monkeypatch):

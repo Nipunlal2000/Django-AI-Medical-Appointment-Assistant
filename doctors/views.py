@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.utils import timezone
 
+from appointments.models import BookAppointment
 from accounts.permissions import PublicReadSuperadminWrite, ScheduleAccess
 from common.mixins import CollectionView
 
@@ -33,8 +34,10 @@ class AvailabilitySlotAPIView(CollectionView):
     permission_classes = [ScheduleAccess]
     serializer_class = DoctorAvailabilitySlotSerializer
     queryset = DoctorAvailabilitySlot.objects.filter(
-        bookappointment__isnull=True, doctor_availability__doctor__is_available=True,
+        doctor_availability__doctor__is_available=True,
         doctor_availability__doctor__user__is_active=True,
+    ).exclude(
+        pk__in=BookAppointment.objects.filter(cancelled_at=None).values("slot_id")
     ).select_related("doctor_availability__doctor__user")
     label = "Slot"
     plural_label = "Slots"

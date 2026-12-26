@@ -190,6 +190,7 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": False,
 }
 
+MCP_SERVER_URL = config("MCP_SERVER_URL", default="http://127.0.0.1:8001/mcp")
 INTERNAL_API_TOKEN = config('INTERNAL_API_TOKEN', default='').strip()
 MAX_MESSAGE_LENGTH = config('MAX_MESSAGE_LENGTH', default=2000, cast=int)
 AI_REQUEST_TIMEOUT = config('AI_REQUEST_TIMEOUT', default=30, cast=int)

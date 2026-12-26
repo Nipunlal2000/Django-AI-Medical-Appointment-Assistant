@@ -23,5 +23,5 @@ class PatientAPIView(CollectionView):
         if user.is_superadmin:
             return profiles
         if user.role == "DOCTOR":
-            return profiles.filter(bookappointment__doctor__user=user).distinct()
+            return profiles.filter(bookappointment__doctor__user=user, bookappointment__cancelled_at=None).distinct()
         return profiles.filter(user=user)

@@ -9,6 +9,8 @@ class GroqNLUProvider(NLUProvider):
         self.client = client
 
     async def detect_intent(self, text, *, timezone, today):
+        if self.client is None:
+            return result("groq", status="unavailable")
         prompt = (
             "Classify the directory request. Return only a JSON object with intent and entities. "
             f"Choose one of {', '.join(sorted(INTENTS))}, UNKNOWN or AMBIGUOUS. "

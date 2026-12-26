@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from google.cloud import dialogflow_v2 as df
 
-from ai_sidecar import assistant, config, server
+from ai_sidecar import config, server
 from ai_sidecar.llm import groq_client
 from ai_sidecar.nlu.base import NLUProvider, result
 from ai_sidecar.nlu.dialogflow import DialogflowProvider
@@ -132,45 +132,14 @@ def test_unusable_fallback_clarifies(monkeypatch, content):
     assert match["status"] == "clarify"
 
 
-def test_invalid_tool_id_cannot_override_selection(monkeypatch):
-    monkeypatch.setattr(assistant, "conversation_state", STATE)
-    reply = {"tool_calls": [{"id": "a", "function": {
-        "name": "get_available_slots", "arguments": '{"doctor_id":67,"date_query":"today"}',
-    }}]}
-    monkeypatch.setattr(groq_client, "complete", AsyncMock(return_value=reply))
-    mcp = AsyncMock()
-    tools = [{"function": {"name": "get_available_slots"}}]
-    text = asyncio.run(assistant.respond(
-        None, mcp, [], tools, result("dialogflow", "CHECK_AVAILABILITY")
-    ))
-    assert "Which listed doctor" in text
-    mcp.call_tool.assert_not_awaited()
-
-
-
 def test_provider_outage_is_distinct_from_ambiguity():
     match = route(provider(result("dialogflow", status="unavailable")),
                   provider(result("groq", status="error")))
     assert match["status"] == "unavailable" and match["entities"] == {}
 
 
-def test_generated_date_cannot_replace_missing_user_date(monkeypatch):
-    monkeypatch.setattr(assistant, "conversation_state", STATE)
-    reply = {"tool_calls": [{"id": "a", "function": {
-        "name": "get_available_slots", "arguments": '{"doctor_id":42,"date_query":"tomorrow"}',
-    }}]}
-    monkeypatch.setattr(groq_client, "complete", AsyncMock(return_value=reply))
-    mcp = AsyncMock()
-    tools = [{"function": {"name": "get_available_slots"}}]
-    text = asyncio.run(assistant.respond(
-        None, mcp, [], tools, result("dialogflow", "CHECK_AVAILABILITY")
-    ))
-    assert "Which date" in text
-    mcp.call_tool.assert_not_awaited()
-
-
-def test_new_date_clears_previous_slots(monkeypatch):
-    monkeypatch.setattr(assistant, "conversation_state", {**STATE, "slot_id": 92})
-    assistant.apply_selection(result("dialogflow", "CHECK_AVAILABILITY", {"date": "2030-01-04"}))
-    assert assistant.conversation_state["slot_id"] is None
-    assert assistant.conversation_state["available_slots"] == []
+def test_slot_ids_require_a_current_choice():
+    primary = provider(result("dialogflow", "SELECT_SLOT", {"slot_id": 92}, 0.98))
+    router = NLURouter(primary, provider(None))
+    match = asyncio.run(router.route("old slot", state={"available_slots": []}))
+    assert match["status"] == "clarify"

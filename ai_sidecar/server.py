@@ -11,6 +11,7 @@ from fastmcp.server.auth import StaticTokenVerifier
 
 from . import config
 from .clients.django_client import fetch_directory
+from .conversation.endpoint import register_chat
 from .mcp_utils import error_response, success_response, tool_error_handler
 from .retrieval import vector_store
 
@@ -200,6 +201,7 @@ def create_server():
     for tool in (get_doctors, get_available_slots, build_semantic_index, build_intent_index,
                  save_memory, recall_memory):
         server.tool(tool)
+    register_chat(server, get_doctors, get_available_slots)
     return server
 
 
