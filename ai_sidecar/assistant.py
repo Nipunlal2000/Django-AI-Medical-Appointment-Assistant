@@ -8,6 +8,8 @@ from uuid import UUID
 import httpx
 
 from . import config
+from .guardrails.input_guard import interrupt
+from .guardrails.medical_safety import URGENT
 
 
 async def run_chatbot(conversation_id=None):
@@ -26,6 +28,10 @@ async def run_chatbot(conversation_id=None):
                 break
             if not message:
                 continue
+            # Always display urgent guidance even if the server is down or the turn is stale.
+            urgent = interrupt(message, config.MAX_MESSAGE_LENGTH) == URGENT
+            if urgent:
+                print("Assistant:", URGENT)
             payload = {"message": message}
             if conversation_id:
                 payload["conversation_id"] = str(conversation_id)
@@ -49,7 +55,8 @@ async def run_chatbot(conversation_id=None):
                 conversation_id = turn["conversation_id"]
                 print(f"Conversation ID: {conversation_id}")
             version = turn["version"]
-            print("Assistant:", turn["reply"])
+            if not urgent:
+                print("Assistant:", turn["reply"])
 
 
 if __name__ == "__main__":

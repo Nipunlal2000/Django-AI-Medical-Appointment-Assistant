@@ -3,6 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from .. import config
+from ..guardrails.input_guard import interrupt
 from ..llm import groq_client
 from ..nlu.dialogflow import DialogflowProvider
 from ..nlu.groq_nlu import GroqNLUProvider
@@ -43,6 +44,9 @@ def choice(cp, text):
 
 async def interpret(turn: Turn):
     cp = turn["checkpoint"]
+    reason = interrupt(turn.get("message"), config.MAX_MESSAGE_LENGTH)
+    if reason:
+        return {"route": "simple", **workflows.stop(reason)}
     text = turn["message"].strip().casefold()
     if text in {"hi", "hello", "hey", "help", "resume", "status", "state"}:
         prefix = "Hello! " if text in {"hi", "hello", "hey"} else ""
@@ -50,13 +54,9 @@ async def interpret(turn: Turn):
     if text in {"cancel", "stop", "no", "reset", "start over", "never mind", "nevermind"}:
         return {"route": "simple", **workflows.stop("Flow stopped. No appointment was changed.")}
     if text in {"yes", "confirm"}:
-        if cp.get("step") == "confirm" and cp.get("confirmation") == "pending":
+        if turn.get("patient") is True and cp.get("step") == "confirm" and cp.get("confirmation") == "pending":
             return {"route": "execute"}
         return {"route": "simple", "reply": "Nothing is awaiting confirmation. " + workflows.prompt(cp)}
-    if re.search(r"\b(chest pain|can't breathe|cannot breathe|severe bleeding|unconscious)\b", text):
-        return {"route": "simple", **workflows.stop(
-            "This may need urgent medical evaluation. Contact local emergency services now."
-        )}
     actions = {"cancel appointment": "cancel", "reschedule appointment": "reschedule",
                "reschedule": "reschedule", "cancel my appointment": "cancel",
                "reschedule my appointment": "reschedule"}

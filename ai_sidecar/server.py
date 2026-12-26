@@ -3,12 +3,15 @@
 import argparse
 import asyncio
 import json
+import re
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 
 from . import config
+from .clients.django_client import patient_request
+from .guardrails.input_guard import interrupt
 from .conversation.endpoint import register_chat
 from .mcp_utils import success_response, tool_error_handler
 from .retrieval import vector_store
@@ -49,18 +52,26 @@ async def build_intent_index() -> str:
     return success_response({"count": count}, "Intent index refreshed.")
 
 
+async def memory_collection():
+    profile = await patient_request("patients/me/")
+    scope = profile["memory_scope"]
+    if not re.fullmatch(r"[0-9a-f]{32}", scope):
+        raise ValueError
+    return "memory_" + scope
+
+
 @tool_error_handler
 async def save_memory(memory_text: str) -> str:
     """Store a synthetic preference in the local demo collection."""
-    await asyncio.to_thread(vector_store.save_memory, memory_text)
+    await asyncio.to_thread(vector_store.save_memory, await memory_collection(), memory_text)
     return success_response(message="Memory saved.")
 
 
 @tool_error_handler
 async def recall_memory(query: str) -> str:
     """Look up synthetic memories using the local embedding model."""
-    docs = await asyncio.to_thread(vector_store.nearest, "memory", query, "documents")
-    return success_response(docs)
+    docs = await asyncio.to_thread(vector_store.nearest, await memory_collection(), query, "documents")
+    return success_response([d for d in docs if not interrupt(d, config.MAX_MESSAGE_LENGTH)])
 
 
 async def reindex():
@@ -73,8 +84,8 @@ async def reindex():
 
 def create_server():
     auth = StaticTokenVerifier(tokens={config.require_token(): {"client_id": "local-assistant"}})
-    server = FastMCP("Medical Semantic Core Engine", auth=auth)
-    for tool in (get_doctors, get_available_slots, build_semantic_index, build_intent_index,
+    server = FastMCP("Medical Semantic Core Engine", auth=auth, strict_input_validation=True, mask_error_details=True)
+    for tool in (get_doctors, get_available_slots,
                  save_memory, recall_memory, get_my_profile, get_my_appointments, confirm_appointment):
         server.tool(tool)
     register_chat(server, get_doctors, get_available_slots)

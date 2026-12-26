@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlsplit
 
 import httpx
@@ -5,9 +6,15 @@ from django.conf import settings
 from django.db import transaction
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
+from ai_sidecar.guardrails.input_guard import interrupt
+from ai_sidecar.guardrails.medical_safety import URGENT
 from appointments.services import execute_confirmed, patient_context
 
 from .models import Conversation
+from .verification import verify_output
+
+
+logger = logging.getLogger(__name__)
 
 
 class SidecarUnavailable(APIException):
@@ -69,14 +76,31 @@ def confirm(actor, message, previous):
 
 
 def run_turn(conversation, message, version=None):
+    reason = interrupt(message, settings.MAX_MESSAGE_LENGTH)
+    if reason:
+        try:
+            return commit_turn(conversation, message, version, {
+                "checkpoint": {"step": "idle", "confirmation": "none"}, "reply": reason,
+            })
+        except TurnConflict:
+            if reason == URGENT:
+                raise TurnConflict(URGENT) from None
+            raise
     if version is not None and version != conversation.version:
         return replay_confirmation(conversation, message, version)
+    context = patient_context(conversation.owner)
     output = call_sidecar({
         "conversation_id": str(conversation.pk),
         "checkpoint": conversation.checkpoint or {"step": "idle"},
         "message": message,
-        **patient_context(conversation.owner),
+        **context,
     })
+    try:
+        if output.get("execute") is not True:
+            output["reply"] = verify_output(output, conversation.checkpoint, context)
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration, OverflowError):
+        logger.warning("Rejected unverified chat output")
+        raise SidecarUnavailable() from None
     return commit_turn(conversation, message, version, output)
 
 

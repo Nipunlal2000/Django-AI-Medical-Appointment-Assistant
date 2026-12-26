@@ -1,8 +1,10 @@
 import secrets
+from uuid import UUID
 
 from starlette.responses import JSONResponse
 
 from .. import config
+from ..guardrails.input_guard import valid_message
 from .graph import build_graph
 
 
@@ -14,12 +16,23 @@ def register_chat(server, doctors, slots):
         supplied = request.headers.get("authorization", "")
         if not secrets.compare_digest(supplied.encode(), f"Bearer {config.require_token()}".encode()):
             return JSONResponse({"error": "Unauthorized"}, status_code=401)
-        payload = await request.json()
-        # Do not accept graph routing or execution flags in the transport contract.
-        turn = {key: payload[key] for key in (
-            "conversation_id", "message", "checkpoint", "patient", "appointments"
-        )}
-        outcome = await graph.ainvoke(turn)
+        try:
+            payload = await request.json()
+            UUID(payload["conversation_id"])
+            if (
+                set(payload) != {"conversation_id", "message", "checkpoint", "patient", "appointments"}
+                or not valid_message(payload["message"], config.MAX_MESSAGE_LENGTH)
+                or type(payload["patient"]) is not bool
+                or not isinstance(payload["appointments"], list)
+                or not isinstance(payload["checkpoint"], dict)
+            ):
+                raise ValueError
+        except (TypeError, AttributeError, ValueError, KeyError, RecursionError):
+            return JSONResponse({"error": "Invalid turn"}, status_code=400)
+        try:
+            outcome = await graph.ainvoke(payload)
+        except Exception:
+            return JSONResponse({"error": "Turn unavailable"}, status_code=503)
         return JSONResponse({
             "checkpoint": outcome["checkpoint"], "reply": outcome["reply"],
             "execute": outcome.get("execute", False),

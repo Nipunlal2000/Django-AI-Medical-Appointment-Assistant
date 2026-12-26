@@ -27,6 +27,7 @@ USER_TIMEZONE = config("USER_TIMEZONE", default="UTC")
 EMBEDDING_MODEL = config("EMBEDDING_MODEL", default="all-MiniLM-L6-v2").strip()
 CHROMA_DB_PATH = Path(__file__).resolve().parent.parent / config("CHROMA_DB_PATH", default="chroma_db")
 AI_REQUEST_TIMEOUT = config("AI_REQUEST_TIMEOUT", default=30, cast=int)
+MAX_MESSAGE_LENGTH = config("MAX_MESSAGE_LENGTH", default=2000, cast=int)
 MAX_TOOL_CALLS = config("MAX_TOOL_CALLS", default=5, cast=int)
 
 

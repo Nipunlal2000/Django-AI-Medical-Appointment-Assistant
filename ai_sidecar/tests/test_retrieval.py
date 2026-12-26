@@ -51,9 +51,18 @@ def test_doctor_reindex_and_model_isolation(vectors, monkeypatch):
     assert first.count() == legacy.count() == 1
 
 
-def test_intents_and_memory_are_separate(vectors):
+def test_intents_and_memory_are_separate(vectors, monkeypatch):
+    owner = "a" * 32
+
+    async def profile(path):
+        assert path == "patients/me/"
+        return {"memory_scope": owner}
+
+    monkeypatch.setattr(server, "patient_request", profile)
     assert json.loads(asyncio.run(server.build_intent_index()))["success"]
     assert json.loads(asyncio.run(server.save_memory("Morning slots")))["success"]
     assert json.loads(asyncio.run(server.recall_memory("Morning")))["data"] == ["Morning slots"]
     assert vector_store.collection("intents").count() == 11
-    assert vector_store.collection("memory").count() == 1
+    assert vector_store.collection("memory_" + owner).count() == 1
+    owner = "b" * 32
+    assert json.loads(asyncio.run(server.recall_memory("Morning")))["data"] == []

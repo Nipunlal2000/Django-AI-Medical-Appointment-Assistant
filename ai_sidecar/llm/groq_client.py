@@ -6,6 +6,7 @@ import json
 import groq
 
 from .. import config
+from ..guardrails.tool_guard import DIRECTORY, allowed as valid_arguments
 
 
 class ChatError(Exception):
@@ -30,7 +31,7 @@ def tool_definitions(tools, allowed):
                 "parameters": tool.inputSchema,
             },
         }
-        for tool in tools if tool.name in allowed
+        for tool in tools if tool.name in allowed and tool.name in DIRECTORY
     ]
 
 
@@ -79,20 +80,22 @@ async def complete(client, messages, tools):
 
 
 def parse_calls(calls, allowed, remaining):
-    if len(calls) > remaining:
+    if not isinstance(calls, list) or len(calls) > min(remaining, config.MAX_TOOL_CALLS):
         raise ChatError("Tool call limit reached. Please narrow your request.")
     parsed = []
     seen = set()
     for call in calls:
-        name = call["function"]["name"]
-        if not isinstance(name, str) or name not in allowed:
+        if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+            raise ChatError("Invalid tool request from Groq.")
+        name = call["function"].get("name")
+        if not isinstance(name, str) or name not in allowed or name not in DIRECTORY:
             raise ChatError("That action is unavailable in this demo.")
         try:
             args = json.loads(call["function"]["arguments"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, KeyError, RecursionError):
             raise ChatError("Invalid tool arguments from Groq.") from None
         if (
-            not isinstance(args, dict) or not isinstance(call["id"], str)
+            not valid_arguments(name, args) or not isinstance(call.get("id"), str)
             or not call["id"] or call["id"] in seen
         ):
             raise ChatError("Invalid tool request from Groq.")

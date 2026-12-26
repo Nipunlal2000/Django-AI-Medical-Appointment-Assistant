@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from .. import config
 from ..clients.django_client import fetch_directory
+from ..guardrails.output_guard import directory_rows
 from ..mcp_utils import error_response, success_response, tool_error_handler
 from ..retrieval import vector_store
 
@@ -106,6 +107,7 @@ async def get_doctors(speciality: str | None = None, location: str | None = None
     ]
     if not doctors:
         return error_response("No doctors found")
+    directory_rows("get_doctors", doctors)
     return success_response(doctors, "Doctors fetched successfully.")
 
 
@@ -135,6 +137,7 @@ async def get_available_slots(doctor_id: int, date_query: str | None = None) -> 
 
     if not slots:
         return error_response("No available slots found")
+    directory_rows("get_available_slots", {"slots": slots})
     return success_response(
         {
             "resolved_date_range": 

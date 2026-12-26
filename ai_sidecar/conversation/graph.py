@@ -1,5 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
+from ..guardrails.tool_guard import guarded_directory
 from . import nodes, workflows
 from .state import Turn
 
@@ -7,10 +8,10 @@ from .state import Turn
 def build_graph(doctors, slots):
     """Compile a stateless graph. Django supplies and commits one checkpoint per turn."""
     async def booking(turn):
-        return await workflows.book(turn, doctors, slots)
+        return await workflows.book(turn, *guarded_directory(doctors, slots))
 
     async def existing(turn):
-        return await workflows.existing(turn, slots)
+        return await workflows.existing(turn, guarded_directory(doctors, slots)[1])
 
     builder = StateGraph(Turn)
     builder.add_node("interpret", nodes.interpret)

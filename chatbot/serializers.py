@@ -1,6 +1,8 @@
 from django.conf import settings
 from rest_framework import serializers
 
+from ai_sidecar.guardrails.input_guard import INVALID, valid_message
+
 
 class ChatTurnSerializer(serializers.Serializer):
     conversation_id = serializers.UUIDField(required=False)
@@ -8,8 +10,8 @@ class ChatTurnSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=0, required=False)
 
     def validate_message(self, value):
-        if not isinstance(self.initial_data["message"], str):
-            raise serializers.ValidationError("Expected a text message.")
+        if not valid_message(self.initial_data["message"], settings.MAX_MESSAGE_LENGTH):
+            raise serializers.ValidationError(INVALID)
         return value
 
     def validate(self, attrs):

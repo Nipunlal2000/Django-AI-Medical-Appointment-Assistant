@@ -100,7 +100,7 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
         names = {tool.name for tool in await mcp.list_tools()}
         assert {"get_doctors", "get_available_slots"} <= names
         assert not names.intersection({"book_appointment", "search_patients", "get_patient",
-                                       "semantic_search_doctors"})
+                                       "semantic_search_doctors", "build_semantic_index", "build_intent_index"})
         async with run_server_async(mcp, transport="streamable-http") as url:
             settings.MCP_SERVER_URL = url
             async with httpx.AsyncClient(trust_env=False) as client:
@@ -108,6 +108,12 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
                 assert response.status_code == 401
                 denied = await client.post(url.removesuffix("/mcp") + "/internal/chat", json={})
                 assert denied.status_code == 401
+                invalid = await client.post(
+                    url.removesuffix("/mcp") + "/internal/chat",
+                    headers={"Authorization": f"Bearer {service_token}"},
+                    json={"message": "confirm", "execute": True},
+                )
+                assert invalid.status_code == 400
             monkeypatch.setattr(config, "MCP_SERVER_URL", url)
             async with mcp_client() as client:
                 response = await client.call_tool("get_my_profile", {})

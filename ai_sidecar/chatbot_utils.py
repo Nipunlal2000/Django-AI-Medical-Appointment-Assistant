@@ -2,7 +2,7 @@ def format_tool_response(tool_name, result):
     """Show verified directory results if the provider fails on the follow-up."""
     
     if not result.get("success"):
-        return result.get("message") or "Directory unavailable."
+        return "Directory unavailable."
     
     if tool_name == "get_doctors":
         lines = [

@@ -41,8 +41,8 @@ def refresh(kind, ids, documents, metadatas):
     return target.count()
 
 
-def save_memory(text):
-    collection("memory").upsert(
+def save_memory(scope, text):
+    collection(scope).upsert(
         ids=[str(uuid4())], documents=[text], embeddings=embed([text])
     )
 

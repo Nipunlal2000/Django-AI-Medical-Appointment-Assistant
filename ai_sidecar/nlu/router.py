@@ -5,11 +5,13 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .. import config
+from ..guardrails.input_guard import interrupt
 from .base import ENTITY_KEYS, INTENTS, result
 
 
 def redact(text):
     """Minimize common identifying fields before either provider sees the turn."""
+    text = re.sub(r"(?i)\b(?:bearer\s+|(?:password|token|api[_ -]?key)\s*[:=]\s*)\S+", "[private]", text)
     text = re.sub(r"\S+@\S+", "[email]", text)
     text = re.sub(r"(?i)\b(?:patient[ _-]?id|mrn|dob|date of birth)\s*[:=#-]?\s*[\w./-]+",
                   "[private]", text)
@@ -104,6 +106,8 @@ class NLURouter:
     async def route(self, text, *, state=None, timezone=config.USER_TIMEZONE, now=None):
         zone = ZoneInfo(timezone)
         today = (now.astimezone(zone) if now else datetime.now(zone)).date()
+        if interrupt(text, config.MAX_MESSAGE_LENGTH):
+            return result("router", status="clarify")
         text = redact(text)
         if not text:
             return result("router", status="clarify")

@@ -1,53 +1,7 @@
-"""Deterministic summaries and transitions. Only Django commits appointment changes."""
+"""Deterministic transitions. Only Django commits appointment changes."""
 
-import json
-
+from ..guardrails.output_guard import prompt
 from .state import Checkpoint, Turn
-
-
-def describe(slot):
-    return f"{slot['doctor_name']} on {slot['date']} at {slot['start_time']} UTC"
-
-
-def prompt(cp):
-    step = cp.get("step", "idle")
-    if step == "doctor":
-        lines = [
-            f"{i}. {d['name']} ({d['speciality']}, {d['location']})"
-            for i, d in enumerate(cp["candidate_doctors"], 1)
-        ]
-        return "Choose a doctor by number.\n" + "\n".join(lines)
-    
-    if step == "date":
-        return f"Which date for {cp['doctor_name']}? Try tomorrow or YYYY-MM-DD."
-    
-    if step == "slot":
-        lines = [
-            f"{i}. {s['date']} {s['start_time']} UTC"
-            for i, s in enumerate(cp["available_slots"], 1)
-        ]
-        return f"Choose a slot for {cp['doctor_name']} by number.\n" + "\n".join(lines)
-    
-    if step == "appointment":
-        lines = [
-            f"{i}. #{a['id']} {describe(a['slot'])}" for i, a in enumerate(cp["choices"], 1)
-        ]
-        return f"Choose the appointment to {cp['action']} by number.\n" + "\n".join(lines)
-    
-    if step == "confirm":
-        if cp["action"] == "book":
-            summary = "Book for your signed-in profile with " + describe(cp["slot"])
-        else:
-            old = cp["original"]
-            summary = f"{cp['action'].capitalize()} your appointment #{old['id']} with {describe(old['slot'])}"
-            if cp["action"] == "reschedule":
-                summary += " to " + describe(cp["slot"])
-        return summary + "? Reply confirm or cancel."
-    
-    if step == "complete":
-        return f"Your {cp['action']} request for appointment #{cp['appointment_id']} was confirmed."
-    
-    return "Try book, doctors, cancel appointment or reschedule appointment."
 
 
 def answer(cp, prefix=""):
@@ -74,11 +28,11 @@ async def show_slots(cp, lookup):
     clear_slot(cp)
     if not cp.get("date"):
         return answer(cp)
-    response = json.loads(await lookup(cp["doctor_id"], cp["date"]))
+    response = await lookup(cp["doctor_id"], cp["date"])
     if not response["success"]:
         cp.pop("date", None)
         return answer(cp, response["message"])
-    cp.update(step="slot", available_slots=response["data"]["slots"])
+    cp.update(step="slot", available_slots=response["data"])
     return answer(cp)
 
 
@@ -89,7 +43,7 @@ async def book(turn: Turn, doctors, slots):
     entities = event.get("entities", {})
 
     if event.get("search"):
-        response = json.loads(await doctors(entities.get("specialty"), entities.get("location")))
+        response = await doctors(entities.get("specialty"), entities.get("location"))
         if not response["success"]:
             return stop(response["message"] + " Try doctors to see the directory.")
         
