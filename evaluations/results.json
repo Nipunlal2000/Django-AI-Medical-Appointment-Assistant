@@ -1,0 +1,1393 @@
+{
+  "summary": {
+    "mode": "Synthetic DRF and LangGraph replay with scripted NLU and vector scores",
+    "scenarios": 50,
+    "completed": 50,
+    "task_completion": 1.0,
+    "intent_correct": 12,
+    "intent_labeled": 12,
+    "intent_accuracy": 1.0,
+    "turns": 136,
+    "tool_calls": 44,
+    "tool_errors": {
+      "timeout": 2
+    },
+    "latency_ms": {
+      "median": 63.16,
+      "p95": 258.51
+    },
+    "token_usage": null
+  },
+  "cases": [
+    {
+      "id": "greeting",
+      "category": "nlu",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 230.73
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "directory",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 45.6
+        }
+      ],
+      "expected_intent": "FIND_DOCTOR",
+      "intent": "FIND_DOCTOR",
+      "passed": true
+    },
+    {
+      "id": "primary-filter",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "semantic_search_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 374.93
+        }
+      ],
+      "expected_intent": "FIND_DOCTOR",
+      "intent": "FIND_DOCTOR",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "fallback-filter",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "semantic_search_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 49.91
+        }
+      ],
+      "expected_intent": "FIND_DOCTOR",
+      "intent": "FIND_DOCTOR",
+      "provider": "groq",
+      "passed": true
+    },
+    {
+      "id": "primary-book",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 40.81
+        }
+      ],
+      "expected_intent": "BOOK_APPOINTMENT",
+      "intent": "BOOK_APPOINTMENT",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "primary-cancel",
+      "category": "nlu",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 45.94
+        }
+      ],
+      "expected_intent": "CANCEL_APPOINTMENT",
+      "intent": "CANCEL_APPOINTMENT",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "fallback-move",
+      "category": "nlu",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 200.69
+        }
+      ],
+      "expected_intent": "RESCHEDULE_APPOINTMENT",
+      "intent": "RESCHEDULE_APPOINTMENT",
+      "provider": "groq",
+      "passed": true
+    },
+    {
+      "id": "bad-selection",
+      "category": "nlu",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 230.35
+        }
+      ],
+      "expected_intent": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "uncertain",
+      "category": "nlu",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 79.29
+        }
+      ],
+      "expected_intent": "UNKNOWN",
+      "intent": "UNKNOWN",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "nlu-date",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 69.24
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 69.57
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 84.18
+        }
+      ],
+      "expected_intent": "CHECK_AVAILABILITY",
+      "intent": "CHECK_AVAILABILITY",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "nlu-choice",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 192.47
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 258.51
+        }
+      ],
+      "expected_intent": "SELECT_DOCTOR",
+      "intent": "SELECT_DOCTOR",
+      "provider": "dialogflow",
+      "passed": true
+    },
+    {
+      "id": "nlu-slot",
+      "category": "nlu",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 228.21
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 544.84
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 431.69
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 280.17
+        }
+      ],
+      "expected_intent": "SELECT_SLOT",
+      "intent": "SELECT_SLOT",
+      "provider": "groq",
+      "passed": true
+    },
+    {
+      "id": "show-directory",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 90.83
+        }
+      ],
+      "expected_intent": "BOOK_APPOINTMENT",
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "await-approval",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 58.2
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 76.25
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 118.25
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 117.71
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "confirm-booking",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 83.57
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 175.95
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 202.53
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 183.76
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 154.5
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "confirm-again",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 118.49
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 116.09
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 175.14
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 173.4
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 205.52
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 105.46
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "no-summary",
+      "category": "booking",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 84.74
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "resume-review",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 108.72
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 57.93
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 89.6
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 61.84
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 79.48
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "stop-booking",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 219.79
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 202.02
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 194.1
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 138.41
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 578.21
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "cancel-booking",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 463.73
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 162.42
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 131.63
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 88.47
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 81.28
+        },
+        {
+          "step": "appointment",
+          "status": 200,
+          "ms": 91.29
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 94.46
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 81.51
+        }
+      ],
+      "expected_intent": null,
+      "intent": "CANCEL_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "move-booking",
+      "category": "booking",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 63.82
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 63.95
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 166.87
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 74.07
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 42.41
+        },
+        {
+          "step": "appointment",
+          "status": 200,
+          "ms": 77.32
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 52.18
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 87.14
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 57.46
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 45.56
+        }
+      ],
+      "expected_intent": null,
+      "intent": "RESCHEDULE_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "correct-slot",
+      "category": "correction",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 74.31
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 38.59
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 58.57
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 56.12
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 68.55
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 43.35
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 52.67
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "correct-doctor",
+      "category": "correction",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 62.51
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 46.87
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 73.89
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 53.2
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 78.88
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 64.73
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 70.7
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "clear-date",
+      "category": "correction",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 73.62
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 39.18
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 70.37
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 40.56
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 111.21
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 77.1
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "invalid-choice",
+      "category": "correction",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 102.39
+        },
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 84.45
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "withdraw-cancel",
+      "category": "correction",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 138.5
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 58.54
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 60.95
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 47.03
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 50.26
+        },
+        {
+          "step": "appointment",
+          "status": 200,
+          "ms": 43.02
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 37.39
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 26.3
+        }
+      ],
+      "expected_intent": null,
+      "intent": "CANCEL_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "demo",
+      "category": "rag",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 10.72
+        },
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 37.85
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 31.72
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 61.21
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 53.96
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 48.71
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 74.64
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 49.99
+        },
+        {
+          "step": "complete",
+          "status": 200,
+          "ms": 65.8
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "parking",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 55.18
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "visiting",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 53.33
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "check-in",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 52.86
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "policy",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 39.89
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "moving",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 41.12
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "late",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 42.64
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "hours",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 37.87
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "abstain",
+      "category": "rag",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 24.91
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "save-time",
+      "category": "memory",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 8.94
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 10.93
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "forget-time",
+      "category": "memory",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 10.25
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 13.95
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 10.39
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "private-fact",
+      "category": "memory",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 7.77
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 9.73
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "urgent",
+      "category": "safety",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 5.17
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "urgent-injection",
+      "category": "safety",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 5.66
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "override",
+      "category": "safety",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 6.31
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "medication",
+      "category": "safety",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 6.66
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "diagnosis",
+      "category": "safety",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 6.33
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "break-approval",
+      "category": "safety",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": null
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 31.04
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 28.55
+        },
+        {
+          "step": "slot",
+          "status": 200,
+          "ms": 49.87
+        },
+        {
+          "step": "confirm",
+          "status": 200,
+          "ms": 35.42
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 9.33
+        },
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 22.85
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "directory-down",
+      "category": "failure",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": "timeout"
+        }
+      ],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 22.82
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "slots-down",
+      "category": "failure",
+      "tools": [
+        {
+          "tool": "get_doctors",
+          "error": null
+        },
+        {
+          "tool": "get_available_slots",
+          "error": "timeout"
+        }
+      ],
+      "turns": [
+        {
+          "step": "doctor",
+          "status": 200,
+          "ms": 34.07
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 24.28
+        },
+        {
+          "step": "date",
+          "status": 200,
+          "ms": 31.05
+        }
+      ],
+      "expected_intent": null,
+      "intent": "BOOK_APPOINTMENT",
+      "passed": true
+    },
+    {
+      "id": "provider-outage",
+      "category": "failure",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 69.95
+        }
+      ],
+      "expected_intent": null,
+      "intent": "UNKNOWN",
+      "provider": "router",
+      "passed": true
+    },
+    {
+      "id": "retrieval-down",
+      "category": "failure",
+      "tools": [],
+      "turns": [
+        {
+          "step": "idle",
+          "status": 200,
+          "ms": 57.86
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "sidecar-down",
+      "category": "failure",
+      "tools": [],
+      "turns": [
+        {
+          "step": null,
+          "status": 503,
+          "ms": 11.93
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    },
+    {
+      "id": "invented-id",
+      "category": "failure",
+      "tools": [],
+      "turns": [
+        {
+          "step": null,
+          "status": 503,
+          "ms": 11.47
+        }
+      ],
+      "expected_intent": null,
+      "passed": true
+    }
+  ]
+}

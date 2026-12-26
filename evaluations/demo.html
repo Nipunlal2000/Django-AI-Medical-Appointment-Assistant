@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booking a visit | Recorded demo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff5f4;color:#153733;font:16px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:clamp(14px,4vw,36px);height:100dvh;display:flex;flex-direction:column}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}
+h1{font-size:clamp(22px,5vw,32px);letter-spacing:-.04em;margin:0}
+small,aside{color:#45605d;font-size:13px}
+aside{margin:8px 0 16px}
+#step{font-weight:600;color:#006057;background:#d1ebe5;border-radius:24px;padding:6px 14px}
+#chat{background:white;border:1px solid #c7dcd8;border-radius:18px;overflow:auto;padding:20px;flex:1}
+article{margin:0 0 18px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:92%;width:fit-content}
+article div{border-radius:4px 16px 16px;padding:12px 16px;background:#eef4f4}
+.user{margin-left:auto}
+.user small{display:block;text-align:right}
+.user div{background:#135e57;color:white;border-radius:16px 4px 16px 16px}
+footer{padding-top:16px}button{background:#fff;border:1px solid #a8c7c2;color:inherit;font:inherit;border-radius:9px;padding:7px 13px;cursor:pointer}
+#play{color:white;background:#135e57;min-width:90px}input{min-width:70px;flex:1;accent-color:#135e57}
+</style>
+<main>
+<header><h1>Booking a visit</h1><span id="step"></span></header>
+<aside>Recorded synthetic conversation &middot; Django and LangGraph &middot; Simulated providers and vector scores &middot; Playback paced for reading</aside>
+<section id="chat" aria-label="Recorded conversation" aria-live="polite"></section>
+<footer>
+<button id="play">Play</button><button id="back" aria-label="Previous turn">&#8592;</button>
+<input id="seek" type="range" min="1" value="1" aria-label="Conversation turn">
+<button id="next" aria-label="Next turn">&#8594;</button><small id="count"></small>
+</footer>
+</main>
+<script>
+const turns=[{"message": "remember morning appointments", "reply": "Saved your preference for morning appointments.", "ms": 10.72, "step": "idle", "status": 200}, {"message": "book", "reply": "Choose a doctor by number.\n1. Dr Demo 1 (Dermatology, Demo Clinic)\n2. Dr Demo 2 (Cardiology, Demo Clinic)\n3. Dr Demo 3 (General Medicine, Demo Clinic)", "ms": 37.85, "step": "doctor", "status": 200}, {"message": "1", "reply": "Which date for Dr Demo 1? Try tomorrow or YYYY-MM-DD.", "ms": 31.72, "step": "date", "status": 200}, {"message": "Where can I park?", "reply": "Visitor parking is in Lot B next to the east entrance. Accessible spaces are beside the entrance.\nSource: Demo hospital handbook / visitor-faq.json / Visitor parking / 1", "ms": 61.21, "step": "date", "status": 200}, {"message": "tomorrow", "reply": "Choose a slot for Dr Demo 1 by number.\n1. 2026-12-27 09:00:00 UTC\n2. 2026-12-27 09:30:00 UTC\n3. 2026-12-27 10:00:00 UTC\n4. 2026-12-27 10:30:00 UTC", "ms": 53.96, "step": "slot", "status": 200}, {"message": "1", "reply": "Book for your signed-in profile with Dr Demo 1 on 2026-12-27 at 09:00:00 UTC? Reply confirm or cancel.", "ms": 48.71, "step": "confirm", "status": 200}, {"message": "change slot", "reply": "Choose a slot for Dr Demo 1 by number.\n1. 2026-12-27 09:00:00 UTC\n2. 2026-12-27 09:30:00 UTC\n3. 2026-12-27 10:00:00 UTC\n4. 2026-12-27 10:30:00 UTC", "ms": 74.64, "step": "slot", "status": 200}, {"message": "2", "reply": "Book for your signed-in profile with Dr Demo 1 on 2026-12-27 at 09:30:00 UTC? Reply confirm or cancel.", "ms": 49.99, "step": "confirm", "status": 200}, {"message": "confirm", "reply": "Appointment #8 booked.", "ms": 65.8, "step": "complete", "status": 200}];
+const el=id=>document.getElementById(id);
+let current=1,timer=null;
+el('seek').max=turns.length;
+function render(n){
+  current=Math.min(turns.length,Math.max(1,n));
+  const chat=el('chat');
+  chat.replaceChildren();
+  for(const turn of turns.slice(0,current)){
+    for(const [name,text] of [['You',turn.message],['Assistant',turn.reply]]){
+      const node=document.createElement('article');
+      if(name==='You')node.className='user';
+      const label=document.createElement('small');
+      label.textContent=name;
+      const body=document.createElement('div');
+      body.textContent=text;
+      node.append(label,body);chat.append(node);
+    }
+  }
+  chat.scrollTop=chat.scrollHeight;
+  el('step').textContent='Step / '+turns[current-1].step;
+  el('seek').value=current;
+  el('count').textContent=current+' / '+turns.length;
+  if(current===turns.length)stopPlayback();
+}
+function stopPlayback(){
+  clearInterval(timer);timer=null;
+  el('play').textContent=current===turns.length?'Replay':'Play';
+}
+el('play').onclick=()=>{
+  if(timer)return stopPlayback();
+  if(current===turns.length)render(1);
+  timer=setInterval(()=>render(current+1),4200);
+  el('play').textContent='Pause';
+};
+el('seek').oninput=e=>{render(+e.target.value);stopPlayback()};
+el('next').onclick=()=>{render(current+1);stopPlayback()};
+el('back').onclick=()=>{render(current-1);stopPlayback()};
+render(1);
+</script>
+</html>

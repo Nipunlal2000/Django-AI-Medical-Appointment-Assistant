@@ -312,12 +312,12 @@ The confidence is illustrative; Groq self-reported confidence is not equivalent 
 
 ### Phase 5 — Conversation orchestration
 
-- [ ] Define minimal LangGraph state (conversation ID, intent, selected doctor, date, slot, current step, confirmation status).
-- [ ] Persist state per authenticated conversation in PostgreSQL using one clear checkpoint mechanism; avoid duplicating state stores.
-- [ ] Route greetings and simple commands without unnecessary LLM calls.
-- [ ] Implement doctor discovery and booking workflows first.
-- [ ] Handle missing fields, follow-up replies, corrections, cancellation of an active flow and session resumption.
-- [ ] Add appointment cancellation and rescheduling after booking is stable.
+- [x] Define minimal LangGraph state (conversation ID, intent, selected doctor, date, slot, current step, confirmation status).
+- [x] Persist state per authenticated conversation in PostgreSQL using one clear checkpoint mechanism; avoid duplicating state stores.
+- [x] Route greetings and simple commands without unnecessary LLM calls.
+- [x] Implement doctor discovery and booking workflows first.
+- [x] Handle missing fields, follow-up replies, corrections, cancellation of an active flow and session resumption.
+- [x] Add appointment cancellation and rescheduling after booking is stable.
 
 Booking flow: identify doctor → collect date → fetch slots → select slot → resolve authorized patient → present summary → wait for explicit confirmation → execute tool → return verified result.
 
@@ -325,14 +325,14 @@ Booking flow: identify doctor → collect date → fetch slots → select slot �
 
 ### Phase 6 — MCP and business reliability
 
-- [ ] Group tools by doctors, patients and appointments.
-- [ ] Upgrade legacy SSE transport to Streamable HTTP after checking SDK compatibility.
-- [ ] Reuse a shared Django client for authentication, timeouts and error handling.
-- [ ] Replace unrestricted patient search with authenticated profile/dependent access.
-- [ ] Return consistent tool results with success, data and error code fields.
-- [ ] Enforce transaction.atomic(), appropriate row locking and database constraints for booking.
-- [ ] Implement idempotency for booking retries and handle stale slots safely.
-- [ ] Queue email notifications only after commit using the existing Celery/RabbitMQ setup; prevent duplicate notifications on retry.
+- [x] Group tools by doctors, patients and appointments.
+- [x] Upgrade legacy SSE transport to Streamable HTTP after checking SDK compatibility.
+- [x] Reuse a shared Django client for authentication, timeouts and error handling.
+- [x] Replace unrestricted patient search with authenticated profile/dependent access.
+- [x] Return consistent tool results with success, data and error code fields.
+- [x] Enforce transaction.atomic(), appropriate row locking and database constraints for booking.
+- [x] Implement idempotency for booking retries and handle stale slots safely.
+- [x] Queue email notifications only after commit using the existing Celery/RabbitMQ setup; prevent duplicate notifications on retry.
 
 **Acceptance:** Concurrent booking attempts cannot double-book a slot; unauthorized requests fail; repeated idempotent requests do not create duplicate appointments.
 
@@ -340,34 +340,34 @@ Booking flow: identify doctor → collect date → fetch slots → select slot �
 
 Basic safety and authorization are required from Phase 0 onward; this phase consolidates and tests them.
 
-- [ ] Input guard: length, empty messages, malformed input and basic injection indicators.
-- [ ] Medical safety: potential emergency symptoms bypass routine booking and prompt urgent medical evaluation; no diagnosis or prescription generation.
-- [ ] Tool guard: allowlist, argument validation, verified identity, confirmation, bounded calls and timeouts.
-- [ ] Output guard: prevent fabricated booking success, IDs and unsupported claims; prefer deterministic booking summaries from tool results.
-- [ ] Treat retrieved documents and user messages as untrusted data; never let them override authorization or tool policies.
-- [ ] Redact logs and isolate conversations, memory and patient data by authenticated ownership.
+- [x] Input guard: length, empty messages, malformed input and basic injection indicators.
+- [x] Medical safety: potential emergency symptoms bypass routine booking and prompt urgent medical evaluation; no diagnosis or prescription generation.
+- [x] Tool guard: allowlist, argument validation, verified identity, confirmation, bounded calls and timeouts.
+- [x] Output guard: prevent fabricated booking success, IDs and unsupported claims; prefer deterministic booking summaries from tool results.
+- [x] Treat retrieved documents and user messages as untrusted data; never let them override authorization or tool policies.
+- [x] Redact logs and isolate conversations, memory and patient data by authenticated ownership.
 
 **Acceptance:** Emergency, injection, unauthorized access, fabricated result and tool failure scenarios pass. Custom guards are not a guarantee of clinical safety or prompt-injection immunity.
 
 ### Phase 8 — RAG and memory
 
-- [ ] Add administrative hospital FAQ and policy ingestion, chunking, embeddings and retrieval.
-- [ ] Include source references and abstain when retrieval is insufficient.
-- [ ] Combine semantic doctor search with structured specialty and availability filters.
-- [ ] Keep conversation history and explicit user preferences in PostgreSQL; use vector memory only if needed.
-- [ ] Do not automatically persist medical conditions or sensitive facts as long-term memories.
-- [ ] Use Celery for ingestion only if it becomes a genuinely long-running operation.
+- [x] Add administrative hospital FAQ and policy ingestion, chunking, embeddings and retrieval.
+- [x] Include source references and abstain when retrieval is insufficient.
+- [x] Combine semantic doctor search with structured specialty and availability filters.
+- [x] Keep conversation history and explicit user preferences in PostgreSQL; use vector memory only if needed.
+- [x] Do not automatically persist medical conditions or sensitive facts as long-term memories.
+- [x] Use Celery for ingestion only if it becomes a genuinely long-running operation.
 
 **Acceptance:** Grounded administrative answers, user-isolated preferences and accurate availability filtering work using synthetic data.
 
 ### Phase 9 — Testing, evaluation and documentation
 
-- [ ] Add Django business/API tests and sidecar unit tests with mocked providers.
-- [ ] Add PostgreSQL concurrency tests using pytest.mark.django_db(transaction=True) and independent connections.
-- [ ] Build an initial dataset of 30–50 synthetic conversation scenarios covering NLU, booking, corrections, RAG, safety and failures.
-- [ ] Record task completion, intent accuracy, tool errors, latency and token usage where available.
-- [ ] Document architecture, setup, API examples, design patterns, limitations and trade-offs.
-- [ ] Record a short working demo; add CI if useful after local tests pass.
+- [x] Add Django business/API tests and sidecar unit tests with mocked providers.
+- [x] Add PostgreSQL concurrency tests using pytest.mark.django_db(transaction=True) and independent connections.
+- [x] Build an initial dataset of 30–50 synthetic conversation scenarios covering NLU, booking, corrections, RAG, safety and failures.
+- [x] Record task completion, intent accuracy, tool errors, latency and token usage where available.
+- [x] Document architecture, setup, API examples, design patterns, limitations and trade-offs.
+- [x] Record a short working demo; add CI if useful after local tests pass.
 
 **Acceptance:** A fresh local setup can reproduce the documented demo and run the test suite without paid services or real patient data.
 
@@ -390,6 +390,8 @@ Run the server and CLI in separate terminals. Only the CLI requires GROQ_API_KEY
 .\medenv\Scripts\python.exe -m celery -A config worker -l info --pool=solo
 .\medenv\Scripts\python.exe -m ai_sidecar.server
 .\medenv\Scripts\python.exe -m ai_sidecar.assistant
+.\medenv\Scripts\python.exe -m ai_sidecar.server --ingest
+.\medenv\Scripts\python.exe -m ai_sidecar.server --reindex
 ~~~
 
 PostgreSQL, RabbitMQ and Redis must be running locally. Start Celery only when testing background tasks. On Windows, a development worker may require `--pool=solo` or a Linux/WSL environment depending on the installed Celery version. The sidecar should bind to localhost during development.
