@@ -16,12 +16,15 @@ class CollectionView(generics.ListCreateAPIView):
         serializer = self.get_serializer(data=request.data)
         try:
             serializer.is_valid(raise_exception=True)
-            self.perform_create(serializer)
+            return self.create_validated(serializer)
         except serializers.ValidationError as exc:
             return Response({
                 "status": "Bad Request", "status_code": 400,
                 "message": f"Failed to create {self.label.lower()}", "errors": exc.detail,
             }, status=status.HTTP_400_BAD_REQUEST)
+
+    def create_validated(self, serializer):
+        self.perform_create(serializer)
         return Response({
             "status": "Created", "status_code": 201,
             "message": f"{self.label} created successfully", "data": serializer.data,

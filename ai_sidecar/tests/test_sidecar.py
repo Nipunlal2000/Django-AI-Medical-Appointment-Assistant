@@ -2,16 +2,20 @@ import asyncio
 import json
 from unittest.mock import AsyncMock
 
+import fastmcp
 import groq
 import httpx
 import pytest
 from django.core.management import call_command
 from fastmcp.utilities.tests import run_server_async
 
+from ai_sidecar.tools import doctors as doctor_tools
 from ai_sidecar import assistant, config, server
+from ai_sidecar.clients.mcp_client import mcp_client
 from ai_sidecar.chatbot_utils import format_tool_response
 from ai_sidecar.llm import groq_client
 from appointments.models import BookAppointment
+from chatbot.models import Conversation
 from patients.models import Patient
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -49,9 +53,18 @@ def test_directory_failure_is_redacted(monkeypatch):
     async def fail(resource):
         raise RuntimeError("private detail")
 
-    monkeypatch.setattr(server, "fetch_directory", fail)
-    result = json.loads(asyncio.run(server.get_doctors()))
+    monkeypatch.setattr(doctor_tools, "fetch_directory", fail)
+    result = json.loads(asyncio.run(doctor_tools.get_doctors()))
     assert result["success"] is False and "private detail" not in result["message"]
+
+
+def test_django_timeout_is_redacted(monkeypatch, service_token):
+    monkeypatch.setattr(httpx.AsyncClient, "get", AsyncMock(side_effect=httpx.ReadTimeout("private")))
+    result = json.loads(asyncio.run(doctor_tools.get_doctors()))
+    assert result == {
+        "success": False, "data": None, "error_code": "timeout",
+        "message": "Django request timed out.",
+    }
 
 
 def test_slot_format():
@@ -62,6 +75,7 @@ def test_slot_format():
 @pytest.mark.django_db(transaction=True)
 def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys, settings):
     """A real authenticated CLI turn, a sidecar restart, then a confirmed write."""
+    monkeypatch.setattr(fastmcp.settings, "stateless_http", True)
     call_command("seed_demo")
     user = Patient.objects.first().user
     token = str(AccessToken.for_user(user))
@@ -87,13 +101,24 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
         assert {"get_doctors", "get_available_slots"} <= names
         assert not names.intersection({"book_appointment", "search_patients", "get_patient",
                                        "semantic_search_doctors"})
-        async with run_server_async(mcp, transport="sse") as url:
+        async with run_server_async(mcp, transport="streamable-http") as url:
             settings.MCP_SERVER_URL = url
             async with httpx.AsyncClient(trust_env=False) as client:
-                async with client.stream("GET", url) as response:
-                    assert response.status_code == 401
+                response = await client.post(url, json={})
+                assert response.status_code == 401
                 denied = await client.post(url.removesuffix("/mcp") + "/internal/chat", json={})
                 assert denied.status_code == 401
+            monkeypatch.setattr(config, "MCP_SERVER_URL", url)
+            async with mcp_client() as client:
+                response = await client.call_tool("get_my_profile", {})
+                assert json.loads(response.content[0].text)["error_code"] == "unauthorized"
+            async with mcp_client(token) as client:
+                profile = await client.call_tool("get_my_profile", {})
+                result = json.loads(profile.content[0].text)
+                assert result["success"] and result["error_code"] is None
+                assert result["data"]["name"] == user.name
+                missing = await client.call_tool("confirm_appointment", {})
+                assert json.loads(missing.content[0].text)["error_code"] == "confirmation_required"
             await assistant.run_chatbot()
 
     asyncio.run(asyncio.wait_for(first_session(), timeout=40))
@@ -106,10 +131,21 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
     assert requests[0]["model"] == config.GROQ_MODEL
     assert not BookAppointment.objects.exists()
 
+    # The CLI resumes once before issuing its approval.
+    approved = (conversation_id, Conversation.objects.get(pk=conversation_id).version + 1)
+
     async def second_session():
-        async with run_server_async(server.create_server(), transport="sse") as url:
+        async with run_server_async(server.create_server(), transport="streamable-http") as url:
             settings.MCP_SERVER_URL = url
             await assistant.run_chatbot(conversation_id)
+            monkeypatch.setattr(config, "MCP_SERVER_URL", url)
+            async with mcp_client(token) as client:
+                appointments = await client.call_tool("get_my_appointments", {})
+                booked = json.loads(appointments.content[0].text)["data"]
+                assert len(booked) == 1
+            async with mcp_client(token, confirmed_turn=approved) as client:
+                replay = await client.call_tool("confirm_appointment", {})
+                assert json.loads(replay.content[0].text)["data"]["appointment_id"] == booked[0]["id"]
 
     messages = iter(["resume", "confirm", "exit"])
     asyncio.run(asyncio.wait_for(second_session(), timeout=40))

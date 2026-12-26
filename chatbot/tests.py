@@ -249,3 +249,25 @@ def test_patient_conversations_are_independent(flow, api):
     assert other.data["conversation_id"] != first["conversation_id"]
     assert other.data["step"] == "idle"
     assert flow("resume")["step"] == "date"
+
+
+def test_versioned_confirmation_replay_and_ownership(flow, api, django_user_model, patient):
+    flow("book")
+    flow("tomorrow")
+    summary = flow("first")
+    payload = {"conversation_id": summary["conversation_id"], "version": summary["version"],
+               "message": "confirm"}
+    url = "/api/book-appointments/confirm/"
+    other = django_user_model.objects.create_user("two@example.invalid", name="Two")
+    api.force_authenticate(other)
+    assert api.post(url, payload).status_code == 404
+    api.force_authenticate(patient.user)
+    assert api.post(url, {**payload, "message": "maybe"}).status_code == 403
+    assert api.post(url, {**payload, "version": 0}).status_code == 409
+    assert not BookAppointment.objects.exists()
+    booked = api.post(url, payload).data["data"]
+    assert api.post(url, payload).data["data"] == booked
+    assert api.post("/api/chat/", payload).data == booked
+    assert BookAppointment.objects.get().pk == booked["appointment_id"]
+    api.force_authenticate(other)
+    assert api.get("/api/book-appointments/mine/").data["data"] == []

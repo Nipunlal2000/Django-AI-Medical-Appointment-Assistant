@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from ai_sidecar.tools import doctors as doctor_tools
 from ai_sidecar import config, server
 from ai_sidecar.retrieval import vector_store
 
@@ -33,16 +34,16 @@ def test_doctor_reindex_and_model_isolation(vectors, monkeypatch):
     async def directory():
         return doctors
 
-    monkeypatch.setattr(server, "directory", directory)
+    monkeypatch.setattr(doctor_tools, "directory", directory)
     for _ in range(2):
-        result = json.loads(asyncio.run(server.build_semantic_index()))
+        result = json.loads(asyncio.run(doctor_tools.build_semantic_index()))
         assert result["data"]["count"] == 2
-    search = json.loads(asyncio.run(server.semantic_search_doctors("dermatologist")))
+    search = json.loads(asyncio.run(doctor_tools.semantic_search_doctors("dermatologist")))
     assert search["data"]["doctors"] == [doctors[0]]
     doctors[0]["is_available"] = False
-    assert not json.loads(asyncio.run(server.semantic_search_doctors("dermatologist")))["success"]
+    assert not json.loads(asyncio.run(doctor_tools.semantic_search_doctors("dermatologist")))["success"]
     doctors.pop(0)
-    asyncio.run(server.build_semantic_index())
+    asyncio.run(doctor_tools.build_semantic_index())
     first = vector_store.collection("doctors")
     assert first.get()["ids"] == ["2"]
     monkeypatch.setattr(config, "EMBEDDING_MODEL", "synthetic-model-b")

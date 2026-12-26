@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from doctors.models import DoctorAvailabilitySlot
 
 from .models import BookAppointment
+from .tasks import queue_notification
 
 
 def slot_details(slot):
@@ -44,6 +45,8 @@ def lock_slot(doctor_id, slot_id, expected=None):
 
 @transaction.atomic
 def book_appointment(*, actor, doctor, slot, patient=None):
+    if not actor.is_active:
+        raise PermissionDenied()
     if actor.is_superadmin:
         if patient is None:
             raise ValidationError({"patient": "Select a patient."})
@@ -58,9 +61,12 @@ def book_appointment(*, actor, doctor, slot, patient=None):
     return create_booking(patient, doctor.pk, slot.pk)
 
 
+@transaction.atomic
 def create_booking(patient, doctor_id, slot_id, expected=None):
     slot = lock_slot(doctor_id, slot_id, expected)
-    return BookAppointment.objects.create(patient=patient, doctor_id=doctor_id, slot=slot)
+    appointment = BookAppointment.objects.create(patient=patient, doctor_id=doctor_id, slot=slot)
+    queue_notification(appointment, "booked")
+    return appointment
 
 
 def appointment_details(appointment):
@@ -90,4 +96,20 @@ def execute_confirmed(*, actor, action, original=None, target=None):
     else:
         current.slot = lock_slot(current.doctor_id, target["id"], target)
         current.save(update_fields=["slot", "updated_at"])
+    queue_notification(current, "cancelled" if action == "cancel" else "rescheduled")
     return current
+
+
+def patient_context(user):
+    if user.role != "PATIENT" or not hasattr(user, "patient"):
+        return {"patient": False, "appointments": []}
+    upcoming = BookAppointment.objects.filter(
+        patient__user=user, cancelled_at=None,
+        slot__doctor_availability__date__gte=timezone.localdate(),
+    ).select_related("slot__doctor_availability__doctor__user").order_by(
+        "slot__doctor_availability__date", "slot__start_time"
+    )
+    return {
+        "patient": True,
+        "appointments": [appointment_details(row) for row in upcoming if is_future(row.slot)],
+    }

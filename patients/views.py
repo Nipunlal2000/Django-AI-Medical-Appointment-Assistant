@@ -1,4 +1,7 @@
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.permissions import SuperadminOnly
 from common.mixins import CollectionView
@@ -25,3 +28,13 @@ class PatientAPIView(CollectionView):
         if user.role == "DOCTOR":
             return profiles.filter(bookappointment__doctor__user=user, bookappointment__cancelled_at=None).distinct()
         return profiles.filter(user=user)
+
+
+class MyProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if user.role != "PATIENT" or not hasattr(user, "patient"):
+            raise PermissionDenied()
+        return Response({"data": {"name": user.name, "preferred_doctor": user.patient.doctor_id}})

@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock
 import pytest
 from google.cloud import dialogflow_v2 as df
 
-from ai_sidecar import config, server
+from ai_sidecar.tools import doctors as doctor_tools
+from ai_sidecar import config
 from ai_sidecar.llm import groq_client
 from ai_sidecar.nlu.base import NLUProvider, result
 from ai_sidecar.nlu.dialogflow import DialogflowProvider
@@ -121,7 +122,7 @@ def test_groq_json_classification(monkeypatch):
     monkeypatch.setattr(groq_client, "complete", complete)
     match = route(provider(None), GroqNLUProvider(object()), "next week", timezone="UTC")
     assert match["confidence"] is None and match["intent"] == "CHECK_AVAILABILITY"
-    assert server.resolve_date_query(match["entities"]["date"]) == (date(2030, 1, 8), date(2030, 1, 14))
+    assert doctor_tools.resolve_date_query(match["entities"]["date"]) == (date(2030, 1, 8), date(2030, 1, 14))
     assert complete.await_args.kwargs["tools"] is None
 
 

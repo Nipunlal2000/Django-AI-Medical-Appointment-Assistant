@@ -3,11 +3,9 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from appointments.models import BookAppointment
-from appointments.services import appointment_details, execute_confirmed, is_future
+from appointments.services import execute_confirmed, patient_context
 
 from .models import Conversation
 
@@ -20,21 +18,6 @@ class SidecarUnavailable(APIException):
 class TurnConflict(APIException):
     status_code = 409
     default_detail = "Conversation changed. Resume before submitting another choice."
-
-
-def patient_context(user):
-    if user.role != "PATIENT" or not hasattr(user, "patient"):
-        return {"patient": False, "appointments": []}
-    upcoming = BookAppointment.objects.filter(
-        patient__user=user, cancelled_at=None,
-        slot__doctor_availability__date__gte=timezone.localdate(),
-    ).select_related("slot__doctor_availability__doctor__user").order_by(
-        "slot__doctor_availability__date", "slot__start_time"
-    )
-    return {
-        "patient": True,
-        "appointments": [appointment_details(row) for row in upcoming if is_future(row.slot)],
-    }
 
 
 def call_sidecar(payload):
@@ -87,28 +70,54 @@ def confirm(actor, message, previous):
 
 def run_turn(conversation, message, version=None):
     if version is not None and version != conversation.version:
-        raise TurnConflict()
+        return replay_confirmation(conversation, message, version)
     output = call_sidecar({
         "conversation_id": str(conversation.pk),
         "checkpoint": conversation.checkpoint or {"step": "idle"},
         "message": message,
         **patient_context(conversation.owner),
     })
+    return commit_turn(conversation, message, version, output)
+
+
+def replay_confirmation(conversation, message, version):
+    checkpoint = conversation.checkpoint
+    if (
+        version is None or version + 1 != conversation.version
+        or message.casefold() not in {"confirm", "yes"}
+        or checkpoint.get("confirmation") != "confirmed"
+        or "confirmed_reply" not in checkpoint
+    ):
+        raise TurnConflict()
+    return turn_result(conversation, checkpoint["confirmed_reply"])
+
+
+@transaction.atomic
+def commit_turn(conversation, message, version, output):
     # No database locks during network I/O. Commit the action and checkpoint together.
-    with transaction.atomic():
-        if not conversation._state.adding:
-            current = Conversation.objects.select_for_update().get(
-                pk=conversation.pk, owner=conversation.owner
-            )
-            if current.version != conversation.version:
-                raise TurnConflict()
-        if output.get("execute") is True:
-            checkpoint, reply = confirm(conversation.owner, message, conversation.checkpoint)
-        else:
-            checkpoint, reply = output["checkpoint"], output["reply"]
-        conversation.checkpoint = checkpoint
-        conversation.version += 1
-        conversation.save()
+    if not conversation._state.adding:
+        current = Conversation.objects.select_for_update().get(
+            pk=conversation.pk, owner=conversation.owner
+        )
+        if current.version != conversation.version or (version is not None and current.version != version):
+            return replay_confirmation(current, message, version)
+        conversation = current
+    if output.get("execute") is True:
+        checkpoint, reply = confirm(conversation.owner, message, conversation.checkpoint)
+        if checkpoint["confirmation"] == "confirmed":
+            checkpoint["confirmed_reply"] = reply
+    else:
+        checkpoint, reply = output["checkpoint"].copy(), output["reply"]
+        # Only Django can issue a receipt, valid for exactly the previous turn.
+        checkpoint.pop("confirmed_reply", None)
+    conversation.checkpoint = checkpoint
+    conversation.version += 1
+    conversation.save()
+    return turn_result(conversation, reply)
+
+
+def turn_result(conversation, reply):
+    checkpoint = conversation.checkpoint
     return {
         "conversation_id": str(conversation.pk), "version": conversation.version,
         "reply": reply, "step": checkpoint["step"],

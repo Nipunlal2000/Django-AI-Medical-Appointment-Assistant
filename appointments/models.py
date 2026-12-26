@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -19,3 +20,26 @@ class BookAppointment(models.Model):
 
     def __str__(self):
         return f"{self.doctor} at slot {self.slot_id}"
+
+
+class BookingReceipt(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    key = models.CharField(max_length=128)
+    response = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["actor", "key"], name="unique_booking_request")
+        ]
+
+
+class AppointmentNotification(models.Model):
+    appointment = models.ForeignKey(BookAppointment, on_delete=models.CASCADE)
+    event = models.CharField(max_length=16)
+    revision = models.DateTimeField()
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["appointment", "revision"], name="unique_appointment_notice")
+        ]

@@ -5,6 +5,7 @@ from rest_framework.test import APIClient
 
 @pytest.fixture(autouse=True)
 def isolate_cache(settings):
+    settings.EMAIL_NOTIFICATIONS_ENABLED = False
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     cache.clear()
 
