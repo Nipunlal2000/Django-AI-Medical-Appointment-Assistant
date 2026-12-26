@@ -6,7 +6,7 @@ from .. import config
 from ..clients.django_client import fetch_directory
 from ..guardrails.output_guard import directory_rows
 from ..mcp_utils import error_response, success_response, tool_error_handler
-from ..retrieval import vector_store
+from ..retrieval import doctor_search, vector_store
 
 
 def resolve_date_query(date_query: str | None):
@@ -48,13 +48,6 @@ def resolve_date_query(date_query: str | None):
         return None, None
 
 
-async def get_available_doctors_by_speciality(speciality: str):
-    return [
-        doctor for doctor in await directory()
-        if doctor["is_available"] and doctor["speciality"].casefold() == speciality.casefold()
-    ]
-
-
 async def directory():
     fields = ("id", "name", "speciality", "location", "is_available")
     return [{key: row[key] for key in fields} for row in await fetch_directory("doctors")]
@@ -64,36 +57,29 @@ async def directory():
 async def build_semantic_index() -> str:
     """Index synthetic doctor profiles from the Django directory."""
     rows = await directory()
-    documents = [
-        f"Doctor {row['name']} is a specialist in {row['speciality']} located at {row['location']}."
-        for row in rows
-    ]
+    documents = [doctor_search.document(row) for row in rows]
     count = await asyncio.to_thread(
         vector_store.refresh, "doctors", [str(row["id"]) for row in rows], documents, rows
     )
     return success_response({"count": count}, "Doctor index refreshed.")
 
 
-# Deliberately unregistered until the medical safety phase.
 @tool_error_handler
-async def semantic_search_doctors(user_symptom_prompt: str) -> str:
-    """Resolve a candidate speciality locally, then verify availability in Django."""
-    matches = await asyncio.to_thread(
-        vector_store.nearest, "doctors", user_symptom_prompt, "metadatas", 1
+async def semantic_search_doctors(
+    query: str, speciality: str | None = None, location: str | None = None, date_query: str | None = None,
+) -> str:
+    """Rank directory matches with open appointments, optionally filtering specialty, location and date."""
+    dates = resolve_date_query(date_query) if date_query else None
+    if dates and not dates[0]:
+        return error_response("Invalid date.", "invalid_request")
+    profiles, slots = await asyncio.gather(directory(), fetch_directory("availability-slots"))
+    doctors = await asyncio.to_thread(
+        doctor_search.search, query, profiles, slots, speciality, location, dates,
     )
-    if not matches:
-        return error_response("No matching doctors found.")
-    
-    speciality = matches[0]["speciality"]
-    doctors = await get_available_doctors_by_speciality(speciality)
-
     if not doctors:
-        return error_response(f"No available {speciality} doctors found.")
-    
-    return success_response(
-        {"speciality": speciality, "doctors": doctors},
-        f"Found {len(doctors)} available {speciality} doctor(s).",
-    )
+        return error_response("No available match found.")
+    directory_rows("get_doctors", doctors)
+    return success_response({"doctors": doctors})
 
 
 @tool_error_handler

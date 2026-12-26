@@ -3,6 +3,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ai_sidecar.memory.service import TIMES
+from .memory import preferences
 from .models import Conversation
 from .serializers import ChatTurnSerializer
 from .services import commit_turn, run_turn
@@ -39,3 +41,29 @@ class ConfirmAppointmentView(APIView):
         if result["confirmation"] != "confirmed":
             return Response({"detail": result["reply"]}, status=409)
         return Response({"data": result})
+
+
+class HistoryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, conversation_id):
+        conversation = get_object_or_404(Conversation, pk=conversation_id, owner=request.user)
+        turns = conversation.turns.values("version", "request", "reply", "created_at")
+        return Response({"data": list(turns)})
+
+
+class PreferenceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        period, _ = preferences(request.user, "read")
+        return Response({"data": {"period": period}})
+
+    def post(self, request):
+        if not isinstance(request.data, dict) or set(request.data) != {"period"}:
+            return Response({"detail": "Expected only period."}, status=400)
+        period = request.data["period"]
+        if period is not None and period not in TIMES:
+            return Response({"detail": "Invalid appointment time preference."}, status=400)
+        preferences(request.user, "clear" if period is None else "set", period)
+        return Response({"data": {"period": period}})

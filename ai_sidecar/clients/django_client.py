@@ -47,8 +47,11 @@ async def fetch_directory(resource):
 
 async def patient_request(path, payload=None):
     if payload is None:
-        if path not in {"patients/me/", "book-appointments/mine/"}:
+        if path not in {"patients/me/", "book-appointments/mine/", "preferences/"}:
             raise ValueError("Unsupported patient resource")
+    elif path == "preferences/":
+        if set(payload) != {"period"}:
+            raise ValueError("Unsupported preference")
     elif path != "book-appointments/confirm/" or set(payload) != {"message", "conversation_id", "version"}:
         raise ValueError("Unsupported patient action")
     # The service credential never grants access to a patient account.

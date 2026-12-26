@@ -8,6 +8,7 @@ from ..llm import groq_client
 from ..nlu.dialogflow import DialogflowProvider
 from ..nlu.groq_nlu import GroqNLUProvider
 from ..nlu.router import NLURouter, resolve_date
+from ..retrieval import knowledge
 from . import workflows
 from .state import Turn
 
@@ -71,6 +72,22 @@ async def interpret(turn: Turn):
         return {"route": "booking", "event": {"search": True, "intent": intent}}
     if text in {"change doctor", "change date", "change slot"}:
         return {"route": "booking", "event": {"change": text.split()[1]}}
+    if text.startswith(("search doctors for ", "find a specialist for ")):
+        query = text.split(" for ", 1)[1]
+        entities = {}
+        match = re.search(r" (?:on )?(today|tomorrow|this week|next week|\d{4}-\d\d-\d\d)$", query)
+        if match:
+            try:
+                entities["date"] = resolve_date(match[1], datetime.now(ZoneInfo(config.USER_TIMEZONE)).date())
+            except (ValueError, OverflowError):
+                return {"route": "clarify"}
+            query = query[:match.start()]
+        return {"route": "booking", "event": {
+            "search": True, "intent": "FIND_DOCTOR", "query": query, "entities": entities,
+        }}
+    if knowledge.administrative(text):
+        source, reply = await knowledge.answer(text)
+        return {"route": "simple", "reply": reply, "source_id": source}
     selected = choice(cp, text)
     if selected:
         return selected
@@ -102,6 +119,7 @@ async def interpret(turn: Turn):
         return {"route": "clarify"}
     return {"route": "booking", "event": {
         "intent": intent, "entities": entities, "search": search,
+        "query": text if search and (intent == "FIND_DOCTOR" or "specialty" in entities) else None,
     }}
 
 

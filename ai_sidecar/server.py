@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import json
-import re
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
@@ -11,12 +10,12 @@ from fastmcp.server.auth import StaticTokenVerifier
 
 from . import config
 from .clients.django_client import patient_request
-from .guardrails.input_guard import interrupt
+from .memory.service import preference_command
 from .conversation.endpoint import register_chat
-from .mcp_utils import success_response, tool_error_handler
-from .retrieval import vector_store
+from .mcp_utils import error_response, success_response, tool_error_handler
+from .retrieval import knowledge, vector_store
 from .tools.appointments import confirm_appointment, get_my_appointments
-from .tools.doctors import build_semantic_index, get_available_slots, get_doctors
+from .tools.doctors import build_semantic_index, get_available_slots, get_doctors, semantic_search_doctors
 from .tools.patients import get_my_profile
 
 
@@ -52,29 +51,25 @@ async def build_intent_index() -> str:
     return success_response({"count": count}, "Intent index refreshed.")
 
 
-async def memory_collection():
-    profile = await patient_request("patients/me/")
-    scope = profile["memory_scope"]
-    if not re.fullmatch(r"[0-9a-f]{32}", scope):
-        raise ValueError
-    return "memory_" + scope
-
-
 @tool_error_handler
 async def save_memory(memory_text: str) -> str:
-    """Store a synthetic preference in the local demo collection."""
-    await asyncio.to_thread(vector_store.save_memory, await memory_collection(), memory_text)
-    return success_response(message="Memory saved.")
+    """Save an explicit morning, afternoon or evening scheduling preference."""
+    command = preference_command(memory_text) or preference_command("remember " + memory_text)
+    if not command or command[0] not in {"set", "clear"}:
+        return error_response("Unsupported scheduling preference.", "invalid_request")
+    await patient_request("preferences/", {"period": command[1]})
+    return success_response(message="Preference updated.")
 
 
 @tool_error_handler
 async def recall_memory(query: str) -> str:
-    """Look up synthetic memories using the local embedding model."""
-    docs = await asyncio.to_thread(vector_store.nearest, await memory_collection(), query, "documents")
-    return success_response([d for d in docs if not interrupt(d, config.MAX_MESSAGE_LENGTH)])
+    """Return the authenticated patient's current scheduling preference."""
+    period = (await patient_request("preferences/"))["period"]
+    return success_response([f"{period.capitalize()} slots"] if period else [])
 
 
 async def reindex():
+    print("Handbook passages indexed", await asyncio.to_thread(knowledge.ingest))
     for build in (build_semantic_index, build_intent_index):
         result = json.loads(await build())
         if not result["success"]:
@@ -85,7 +80,7 @@ async def reindex():
 def create_server():
     auth = StaticTokenVerifier(tokens={config.require_token(): {"client_id": "local-assistant"}})
     server = FastMCP("Medical Semantic Core Engine", auth=auth, strict_input_validation=True, mask_error_details=True)
-    for tool in (get_doctors, get_available_slots,
+    for tool in (get_doctors, get_available_slots, semantic_search_doctors,
                  save_memory, recall_memory, get_my_profile, get_my_appointments, confirm_appointment):
         server.tool(tool)
     register_chat(server, get_doctors, get_available_slots)
@@ -96,7 +91,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", action="store_true", help="Refresh local vectors before serving")
     parser.add_argument("--reindex", action="store_true", help="Refresh local vectors and exit")
+    parser.add_argument("--ingest", action="store_true", help="Index the local handbook and exit")
     args = parser.parse_args()
+    if args.ingest:
+        print("Handbook passages indexed", knowledge.ingest())
+        return
     server = create_server()
     if args.seed or args.reindex:
         asyncio.run(reindex())

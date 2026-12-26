@@ -35,7 +35,7 @@ def tool_error_handler(func):
                 async with asyncio.timeout(config.AI_REQUEST_TIMEOUT):
                     return await func(*args, **kwargs)
             # Local maintenance helpers are never registered with FastMCP.
-            if func.__name__ in {"build_semantic_index", "build_intent_index", "semantic_search_doctors"}:
+            if func.__name__ in {"build_semantic_index", "build_intent_index"}:
                 return await func(*args, **kwargs)
             return error_response("Tool not allowed.", "forbidden")
         except TimeoutError:

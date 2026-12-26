@@ -23,8 +23,10 @@ class Turn(TypedDict, total=False):
     checkpoint: Checkpoint
     message: str
     patient: bool
+    preferred_time: str | None
     appointments: list[dict]
     event: dict
     route: str
     reply: str
     execute: bool
+    source_id: str | None

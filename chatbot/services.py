@@ -8,8 +8,11 @@ from rest_framework.exceptions import APIException, PermissionDenied, Validation
 
 from ai_sidecar.guardrails.input_guard import interrupt
 from ai_sidecar.guardrails.medical_safety import URGENT
+from ai_sidecar.memory.service import preference_command
+from ai_sidecar.retrieval import knowledge
 from appointments.services import execute_confirmed, patient_context
 
+from .memory import history_input, preferences, preferred_time
 from .models import Conversation
 from .verification import verify_output
 
@@ -88,17 +91,29 @@ def run_turn(conversation, message, version=None):
             raise
     if version is not None and version != conversation.version:
         return replay_confirmation(conversation, message, version)
+    command = preference_command(message)
+    if command:
+        return commit_turn(conversation, message, version, {}, command=command)
     context = patient_context(conversation.owner)
     output = call_sidecar({
         "conversation_id": str(conversation.pk),
         "checkpoint": conversation.checkpoint or {"step": "idle"},
         "message": message,
         **context,
+        "preferred_time": preferred_time(conversation.owner),
     })
     try:
-        if output.get("execute") is not True:
+        if "source_id" in output:
+            if (
+                output.keys() - {"reply", "checkpoint", "source_id", "execute"}
+                or not knowledge.administrative(message) or output.get("execute", False) is not False
+                or output["checkpoint"] != (conversation.checkpoint or {"step": "idle"})
+            ):
+                raise ValueError
+            output["reply"] = knowledge.render(message, output["source_id"])
+        elif output.get("execute") is not True:
             output["reply"] = verify_output(output, conversation.checkpoint, context)
-    except (ValueError, KeyError, TypeError, AttributeError, StopIteration, OverflowError):
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration, OverflowError, OSError):
         logger.warning("Rejected unverified chat output")
         raise SidecarUnavailable() from None
     return commit_turn(conversation, message, version, output)
@@ -117,7 +132,7 @@ def replay_confirmation(conversation, message, version):
 
 
 @transaction.atomic
-def commit_turn(conversation, message, version, output):
+def commit_turn(conversation, message, version, output, *, command=None):
     # No database locks during network I/O. Commit the action and checkpoint together.
     if not conversation._state.adding:
         current = Conversation.objects.select_for_update().get(
@@ -126,7 +141,11 @@ def commit_turn(conversation, message, version, output):
         if current.version != conversation.version or (version is not None and current.version != version):
             return replay_confirmation(current, message, version)
         conversation = current
-    if output.get("execute") is True:
+    if command:
+        _, reply = preferences(conversation.owner, *command)
+        checkpoint = dict(conversation.checkpoint or {"step": "idle"})
+        checkpoint.pop("confirmed_reply", None)
+    elif output.get("execute") is True:
         checkpoint, reply = confirm(conversation.owner, message, conversation.checkpoint)
         if checkpoint["confirmation"] == "confirmed":
             checkpoint["confirmed_reply"] = reply
@@ -137,6 +156,7 @@ def commit_turn(conversation, message, version, output):
     conversation.checkpoint = checkpoint
     conversation.version += 1
     conversation.save()
+    conversation.turns.create(version=conversation.version, request=history_input(message), reply=reply)
     return turn_result(conversation, reply)
 
 

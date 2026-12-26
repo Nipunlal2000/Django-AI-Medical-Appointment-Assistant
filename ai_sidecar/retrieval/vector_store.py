@@ -2,7 +2,6 @@
 
 from functools import cache
 from hashlib import sha256
-from uuid import uuid4
 
 from .. import config
 from .embeddings import embed
@@ -41,12 +40,6 @@ def refresh(kind, ids, documents, metadatas):
     return target.count()
 
 
-def save_memory(scope, text):
-    collection(scope).upsert(
-        ids=[str(uuid4())], documents=[text], embeddings=embed([text])
-    )
-
-
 def nearest(kind, text, field, limit=5):
     target = collection(kind)
     count = target.count()
@@ -56,3 +49,15 @@ def nearest(kind, text, field, limit=5):
         query_embeddings=embed([text]), n_results=min(count, limit), include=[field]
     )
     return result[field][0]
+
+
+def ranked(kind, query, limit=None):
+    """Return document IDs with cosine similarities in descending order."""
+    target = collection(kind)
+    count = target.count()
+    if not count:
+        return []
+    result = target.query(
+        query_embeddings=embed([query]), n_results=min(count, limit or count), include=["distances"]
+    )
+    return [(key, 1 - distance) for key, distance in zip(result["ids"][0], result["distances"][0])]

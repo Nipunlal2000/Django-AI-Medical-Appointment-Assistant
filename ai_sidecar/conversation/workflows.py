@@ -1,6 +1,7 @@
 """Deterministic transitions. Only Django commits appointment changes."""
 
 from ..guardrails.output_guard import prompt
+from ..memory.service import order_slots
 from .state import Checkpoint, Turn
 
 
@@ -24,7 +25,7 @@ def clear_slot(cp):
     cp.update(step="date", confirmation="none")
 
 
-async def show_slots(cp, lookup):
+async def show_slots(cp, lookup, preferred_time):
     clear_slot(cp)
     if not cp.get("date"):
         return answer(cp)
@@ -32,7 +33,7 @@ async def show_slots(cp, lookup):
     if not response["success"]:
         cp.pop("date", None)
         return answer(cp, response["message"])
-    cp.update(step="slot", available_slots=response["data"])
+    cp.update(step="slot", available_slots=order_slots(response["data"], preferred_time))
     return answer(cp)
 
 
@@ -43,7 +44,9 @@ async def book(turn: Turn, doctors, slots):
     entities = event.get("entities", {})
 
     if event.get("search"):
-        response = await doctors(entities.get("specialty"), entities.get("location"))
+        response = await doctors(
+            entities.get("specialty"), entities.get("location"), event.get("query"), entities.get("date"),
+        )
         if not response["success"]:
             return stop(response["message"] + " Try doctors to see the directory.")
         
@@ -94,7 +97,7 @@ async def book(turn: Turn, doctors, slots):
             return answer(cp, "That choice is no longer valid.")
         cp["slot"] = {**slot, "doctor_id": cp["doctor_id"], "doctor_name": cp["doctor_name"]}
         return review(turn, cp)
-    return await show_slots(cp, slots)
+    return await show_slots(cp, slots, turn.get("preferred_time"))
 
 
 async def existing(turn: Turn, slots):
@@ -121,4 +124,4 @@ async def existing(turn: Turn, slots):
         return review(turn, cp)
     slot = original["slot"]
     cp.update(doctor_id=slot["doctor_id"], doctor_name=slot["doctor_name"])
-    return await show_slots(cp, slots)
+    return await show_slots(cp, slots, turn.get("preferred_time"))

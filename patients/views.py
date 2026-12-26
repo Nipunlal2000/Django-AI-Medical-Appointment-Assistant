@@ -1,4 +1,3 @@
-from django.utils.crypto import salted_hmac
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -38,10 +37,4 @@ class MyProfileView(APIView):
         user = request.user
         if user.role != "PATIENT" or not hasattr(user, "patient"):
             raise PermissionDenied()
-        profile = user.patient
-        scope = salted_hmac(
-            "patient-memory", f"{profile.pk}:{profile.created_at.isoformat()}", algorithm="sha256",
-        ).hexdigest()[:32]
-        return Response({"data": {
-            "name": user.name, "preferred_doctor": profile.doctor_id, "memory_scope": scope,
-        }})
+        return Response({"data": {"name": user.name, "preferred_doctor": user.patient.doctor_id}})

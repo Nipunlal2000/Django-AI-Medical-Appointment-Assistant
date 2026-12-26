@@ -1,0 +1,33 @@
+[
+  {
+    "title": "Cancellation policy",
+    "topics": [
+      "cancellation",
+      "cancel policy",
+      "cancel an appointment",
+      "cancel my appointment"
+    ],
+    "text": "For routine cancellations, please give at least 24 hours of notice when possible. Select Cancel appointment, choose your appointment and confirm the cancellation."
+  },
+  {
+    "title": "Rescheduling policy",
+    "topics": [
+      "rescheduling",
+      "reschedule policy",
+      "reschedule an appointment",
+      "reschedule my appointment"
+    ],
+    "text": "Rescheduling keeps the same doctor. Choose a new available slot and confirm the change. The original appointment stays in place until the change succeeds."
+  },
+  {
+    "title": "Late arrivals",
+    "topics": [
+      "late arrival",
+      "late arrivals",
+      "arrive late",
+      "running late",
+      "am late"
+    ],
+    "text": "If you are running late, contact outpatient reception. A late arrival may require a new appointment."
+  }
+]

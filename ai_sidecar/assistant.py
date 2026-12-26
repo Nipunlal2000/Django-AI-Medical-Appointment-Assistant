@@ -17,6 +17,7 @@ async def run_chatbot(conversation_id=None):
     if not token:
         raise SystemExit("A Django JWT access token is required.")
     version = None
+    print("Try visiting hours, search doctors for skin, remember morning appointments or show preferences.")
     print("Type book, doctors, cancel appointment, reschedule appointment or exit.")
     async with httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token}"}, timeout=config.AI_REQUEST_TIMEOUT + 10,

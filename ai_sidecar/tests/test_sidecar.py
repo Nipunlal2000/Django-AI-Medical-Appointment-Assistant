@@ -14,6 +14,7 @@ from ai_sidecar import assistant, config, server
 from ai_sidecar.clients.mcp_client import mcp_client
 from ai_sidecar.chatbot_utils import format_tool_response
 from ai_sidecar.llm import groq_client
+from ai_sidecar.retrieval import knowledge
 from appointments.models import BookAppointment
 from chatbot.models import Conversation
 from patients.models import Patient
@@ -77,6 +78,11 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
     """A real authenticated CLI turn, a sidecar restart, then a confirmed write."""
     monkeypatch.setattr(fastmcp.settings, "stateless_http", True)
     call_command("seed_demo")
+    parking = next(key for key, row in knowledge.chunks().items() if "Visitor parking" in row[0])
+    monkeypatch.setattr(
+        doctor_tools.vector_store, "ranked",
+        lambda kind, *args, **kwargs: [(parking, 0.95)] if kind == "handbook" else [],
+    )
     user = Patient.objects.first().user
     token = str(AccessToken.for_user(user))
     monkeypatch.setattr(config, "DJANGO_API_URL", live_server.url + "/api/")
@@ -91,16 +97,16 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
         })})
 
     monkeypatch.setattr(groq_client, "create_client", lambda: mock_client(provider))
-    messages = iter(["Find a dermatologist", "Tomorrow", "first", "exit"])
+    messages = iter(["Find a dermatologist", "Where can I park?", "Tomorrow", "first", "exit"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(messages))
     monkeypatch.setattr(assistant, "getpass", lambda prompt: token)
 
     async def first_session():
         mcp = server.create_server()
         names = {tool.name for tool in await mcp.list_tools()}
-        assert {"get_doctors", "get_available_slots"} <= names
+        assert {"get_doctors", "get_available_slots", "semantic_search_doctors"} <= names
         assert not names.intersection({"book_appointment", "search_patients", "get_patient",
-                                       "semantic_search_doctors", "build_semantic_index", "build_intent_index"})
+                                       "build_semantic_index", "build_intent_index"})
         async with run_server_async(mcp, transport="streamable-http") as url:
             settings.MCP_SERVER_URL = url
             async with httpx.AsyncClient(trust_env=False) as client:
@@ -123,12 +129,17 @@ def test_synthetic_conversation(live_server, service_token, monkeypatch, capsys,
                 result = json.loads(profile.content[0].text)
                 assert result["success"] and result["error_code"] is None
                 assert result["data"]["name"] == user.name
+                saved = await client.call_tool("save_memory", {"memory_text": "Morning slots"})
+                assert json.loads(saved.content[0].text)["success"]
+                recalled = await client.call_tool("recall_memory", {"query": "preferred time"})
+                assert json.loads(recalled.content[0].text)["data"] == ["Morning slots"]
                 missing = await client.call_tool("confirm_appointment", {})
                 assert json.loads(missing.content[0].text)["error_code"] == "confirmation_required"
             await assistant.run_chatbot()
 
     asyncio.run(asyncio.wait_for(first_session(), timeout=40))
     output = capsys.readouterr().out
+    assert "Lot B" in output and "visitor-faq.json" in output
     assert "Reply confirm" in output and "Dr Demo 1" in output
     conversation_id = output.split("Conversation ID: ")[1].splitlines()[0]
     assert len(requests) == 1
